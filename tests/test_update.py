@@ -3,12 +3,14 @@ import io
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
 from unittest.mock import patch
 
 import app
+import storage
 import update
 
 
@@ -132,6 +134,18 @@ class TestUpdate(unittest.TestCase):
             self.assertFalse(web.post("/api/update/install", json={}, environ_base={"REMOTE_ADDR": "192.168.1.5"}).json["ok"])
             self.assertFalse(web.post("/api/update/install", data="x").json["ok"])
             install.assert_not_called()
+
+
+class TestOpen(unittest.TestCase):
+    def test_both_modes(self):
+        """刚下载好的程序，用模拟秤和真实的秤都能打开。"""
+        for mode in ("sim", "serial"):
+            with tempfile.TemporaryDirectory() as folder, patch.object(storage, "DATA_DIR", folder), \
+                    patch.object(sys, "argv", ["app.py", "--mode", mode, "--check"]):
+                shutil.copytree(storage.DEFAULT_DIR, folder, dirs_exist_ok=True)
+                with self.assertRaises(SystemExit) as result:
+                    app.main()
+                self.assertEqual(result.exception.code, 0, mode)
 
 
 if __name__ == "__main__":

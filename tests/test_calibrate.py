@@ -60,6 +60,8 @@ class TestCalibrate(Kitchen):
                 json.dump([new, old, new, None, None], f)
             self.assertEqual(storage.load_calibrations("calibration_shared.json", 5), [new, new, new, new, None])
             self.assertEqual(storage.load_calibrations("calibration_none.json", 5), [None] * 5)
+            storage.save_json("calibration_shared.json", [{"raw0": 3, "factor": 3}] * 5)         # 没写时间的，当作最早
+            self.assertEqual([c["raw0"] for c in storage.load_calibrations("calibration_shared.json", 5)], [2, 1, 2, 3, 3])
 
     def test_order_and_bad_weight(self):
         self.assertIn("第一步", self.press(SALT, "weight", 200)[0])

@@ -5,6 +5,7 @@ import argparse
 import logging
 import os
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -394,9 +395,10 @@ def main():
     parser.add_argument("--port", help="ESP32 的串口名，例如 COM14。不写就自动查找")
     parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
     parser.add_argument("--lan", action="store_true", help="让同一个热点里的其他电脑也能打开网页")
+    parser.add_argument("--check", action="store_true", help="只试一遍能不能打开，不启动。更新后用")
     args = parser.parse_args()
 
-    if already_running():
+    if not args.check and already_running():
         print(f"端口 {config.WEB_PORT} 已被占用，程序可能已经开着了。")
         print("请先关掉之前的黑色窗口，再重新启动。")
         return
@@ -415,6 +417,10 @@ def main():
         book,
         calibration_file if args.mode == "serial" else None,
     )
+    if args.check:
+        web = app.test_client()
+        sys.exit(0 if all(web.get(url).status_code == 200 for url in ("/", "/chef", "/stats", "/update")) else 1)
+
     threading.Thread(target=read_scales, daemon=True).start()
     threading.Thread(target=update.check, daemon=True).start()      # 悄悄看一眼有没有新版，断网也没关系
 

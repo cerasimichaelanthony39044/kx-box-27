@@ -43,4 +43,5 @@ def load_calibrations(filename, count):
         return mine
     with open(path, encoding="utf-8") as f:
         shared = json.load(f)
-    return [max(pair, key=lambda c: c["time"] if c else "") for pair in zip(mine, shared)]
+    # 没校准过的是 None，模拟秤的没有写时间，都当作最早
+    return [max(pair, key=lambda c: c.get("time", "") if c else "") for pair in zip(mine, shared)]

@@ -6,9 +6,9 @@ import sys
 import update
 
 
-def works():
+def works(options):
     """新版能不能正常打开。"""
-    return subprocess.run([sys.executable, "-c", "import app"], cwd=update.ROOT).returncode == 0
+    return subprocess.run([sys.executable, "app.py", *options, "--check"], cwd=update.ROOT).returncode == 0
 
 
 def main():
@@ -20,7 +20,7 @@ def main():
         print("正在重新启动……", flush=True)
         # 用新版的 prepare.py 装新版要用的工具
         ready = subprocess.run([sys.executable, "prepare.py"], cwd=update.ROOT).returncode == 0
-        if not (ready and works()) and update.backups():
+        if not (ready and works(options)) and update.backups():
             print("新版打不开，已经退回原来的版本。", flush=True)
             update.undo()
         if "--no-browser" not in options:
