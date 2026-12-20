@@ -400,3 +400,10 @@ dialog p { margin-top: 0.8rem; text-align: center; }
 dialog input { display: block; width: 100%; min-height: 4rem; margin-top: 0.8rem; font-size: 1.8rem; text-align: center; }
 dialog .chef-buttons { margin-top: 1.4rem; }
 dialog #confirmOk { flex: 2; }
+
+/* 更新页面 */
+.dot { display: inline-block; width: 0.6em; height: 0.6em; margin-left: 0.25em; border-radius: 50%; background: var(--red); vertical-align: super; }
+.dot[hidden] { display: none; }
+.update { display: flex; flex-direction: column; gap: 0.8rem; }
+.update ul { margin: 0.3rem 0 0; padding-left: 1.4rem; line-height: 1.8; }
+.update .actions { display: flex; gap: 0.6rem; }

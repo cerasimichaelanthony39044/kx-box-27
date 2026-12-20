@@ -1,7 +1,6 @@
 @echo off
-rem Download the newest version from GitHub
+rem Download the newest version. Only needed when the app does not open, otherwise use the web page
 cd /d "%~dp0"
-rem The block is read as a whole, so it is safe even if this file itself gets updated
 (
   call "%~dp0prepare.bat" || exit /b 1
   .venv\Scripts\python.exe update.py && call "%~dp0prepare.bat"

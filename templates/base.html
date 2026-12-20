@@ -17,6 +17,7 @@
     <a href="{{ url }}" {% if page == name %}aria-current="page"{% endif %}>{{ text }}</a>
     {% endfor %}
     <a href="/stations" {% if page in ("stations", "hardware", "database", "selftest") %}aria-current="page"{% endif %}>工位</a>
+    <a href="/update" {% if page == "update" %}aria-current="page"{% endif %}>更新<span id="hasNew" class="dot" title="有新版" hidden></span></a>
     <a href="/chef" target="_blank">厨师屏 ↗</a>
     <span id="device">{% if simulating %}模拟数据{% endif %}</span>
   </nav>

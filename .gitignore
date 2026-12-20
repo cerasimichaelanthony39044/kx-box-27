@@ -5,6 +5,7 @@
 !/.gitattributes
 !/README.md
 !/requirements*.txt
+!/version.json
 !/*.py
 !/*.bat
 !/3d/

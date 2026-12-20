@@ -3,8 +3,10 @@
 #           python app.py --mode serial    （真实的秤，通过 ESP32）
 import argparse
 import logging
+import os
 import socket
 import threading
+import time
 import webbrowser
 
 from flask import Flask, jsonify, render_template, request
@@ -13,6 +15,7 @@ import config
 import label_reader
 import seasonings
 import storage
+import update
 import vision_reader
 from dishbook import DishBook
 from monitor import Monitor
@@ -30,6 +33,7 @@ source = None       # 读数从哪里来：模拟秤或 ESP32
 simulator = None    # 只有模拟模式才有
 monitor = Monitor()         # 硬件监测页面用
 selftest = SelfTest()       # 整机测试页面用
+STARTED = time.time()       # 什么时候启动的。更新页面用它判断有没有重启好
 
 
 def read_scales():
@@ -88,6 +92,11 @@ def seasonings_page():
 @app.get("/calibrate")
 def calibrate_page():
     return page("calibrate")
+
+
+@app.get("/update")
+def update_page():
+    return page("update")
 
 
 # 三个工位：台上讲解时，台下各自操作的页面
@@ -323,6 +332,40 @@ def api_sim(action):
     return answer(simulator.do(action, channel, grams))
 
 
+# ---------- 更新用的接口 ----------
+
+@app.get("/api/update")
+def api_update():
+    return jsonify({**update.state(), "started": STARTED})
+
+
+@app.post("/api/update/check")
+def api_update_check():
+    return answer(update.check())
+
+
+def change_version(action):
+    """更新或者退回。成功后过半秒退出，由 start.py 重新启动。"""
+    if request.remote_addr != "127.0.0.1" or not request.is_json:
+        return answer(["只能在运行程序的这台电脑上更新"])
+    if recorder.phase == "cooking":
+        return answer(["正在做菜，请做完这一道再更新"])
+    problems = action()
+    if not problems:
+        threading.Timer(0.5, os._exit, args=(update.RESTART,)).start()
+    return answer(problems)
+
+
+@app.post("/api/update/install")
+def api_update_install():
+    return change_version(update.install)
+
+
+@app.post("/api/update/undo")
+def api_update_undo():
+    return change_version(update.undo)
+
+
 # ---------- 启动 ----------
 
 def already_running():
@@ -368,11 +411,12 @@ def main():
     calibration_file = f"calibration_{args.mode}.json"
     recorder = Recorder(
         seasonings.load(),
-        storage.load_json(calibration_file, [None] * len(config.SCALE_TYPES)),
+        storage.load_calibrations(calibration_file, len(config.SCALE_TYPES)),
         book,
         calibration_file if args.mode == "serial" else None,
     )
     threading.Thread(target=read_scales, daemon=True).start()
+    threading.Thread(target=update.check, daemon=True).start()      # 悄悄看一眼有没有新版，断网也没关系
 
     url = f"http://127.0.0.1:{config.WEB_PORT}"
     print("程序已启动，网页地址：" + url)

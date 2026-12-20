@@ -30,3 +30,17 @@ def save_json(filename, content):
     with open(temp_path, "w", encoding="utf-8") as f:
         json.dump(content, f, ensure_ascii=False, indent=2)
     os.replace(temp_path, path)
+
+
+def load_calibrations(filename, count):
+    """读校准值。秤只有一套，换到哪台电脑上都用同一份校准：
+
+    本机存的和跟着程序发来的，每个秤用校准时间晚的那一份。
+    """
+    mine = load_json(filename) or [None] * count
+    path = os.path.join(DEFAULT_DIR, filename)
+    if not os.path.exists(path):
+        return mine
+    with open(path, encoding="utf-8") as f:
+        shared = json.load(f)
+    return [max(pair, key=lambda c: c["time"] if c else "") for pair in zip(mine, shared)]

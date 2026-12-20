@@ -1,4 +1,9 @@
 # 测试校准页面的两步校准和归零
+import json
+import os
+import tempfile
+from unittest.mock import patch
+
 import config
 import storage
 from dishbook import DishBook
@@ -44,6 +49,17 @@ class TestCalibrate(Kitchen):
         self.do("demo", wait=20)
         self.assertEqual(self.rec.finish(self.now), [])
         self.assertAlmostEqual(self.rec.state(self.now)["total"], 16977, delta=700)
+
+    def test_shared(self):
+        """秤只有一套：本机的和跟着程序发来的，每个秤用时间晚的那一份。"""
+        old, new = {"raw0": 1, "factor": 1, "time": "2026-12-20 09:59"}, {"raw0": 2, "factor": 2, "time": "2026-12-20 10:00"}
+        storage.save_json("calibration_shared.json", [old, new, None, new, None])
+        self.assertEqual(storage.load_calibrations("calibration_shared.json", 5), [old, new, None, new, None])  # 没有发来的
+        with tempfile.TemporaryDirectory() as folder, patch.object(storage, "DEFAULT_DIR", folder):
+            with open(os.path.join(folder, "calibration_shared.json"), "w", encoding="utf-8") as f:
+                json.dump([new, old, new, None, None], f)
+            self.assertEqual(storage.load_calibrations("calibration_shared.json", 5), [new, new, new, new, None])
+            self.assertEqual(storage.load_calibrations("calibration_none.json", 5), [None] * 5)
 
     def test_order_and_bad_weight(self):
         self.assertIn("第一步", self.press(SALT, "weight", 200)[0])
