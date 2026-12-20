@@ -133,14 +133,19 @@ class DishBook:
 
     # ---------- 统计 ----------
 
-    def stats(self, days):
-        """最近 days 天的统计，days 为 0 表示全部。"""
+    def recent_records(self, days):
+        """最近 days 天的记录，先做的在前面。days 为 0 表示全部。"""
         with self.lock:
             records = list(self.records)
         if days:
             # 从 days-1 天前的零点开始算，这样“最近 7 天”包括今天
             first_day = (datetime.now() - timedelta(days=days - 1)).strftime("%Y-%m-%d")
             records = [r for r in records if r["time"] >= first_day]
+        return records
+
+    def stats(self, days):
+        """最近 days 天的统计，days 为 0 表示全部。"""
+        records = self.recent_records(days)
 
         seasonings, dishes = {}, {}
         for r in records:

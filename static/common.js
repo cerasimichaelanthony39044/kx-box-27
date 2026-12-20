@@ -101,12 +101,11 @@ function describeLabel(s) {
 }
 
 // 画一组横条。items 里每项有 name 名称、size 长度（0 到 100）、label 末尾的字、title 鼠标放上去显示的字，
-// picture 为 true 时在名称前面加调料小图
-// 第一项用强调色，其余用灰色
+// picture 为 true 时在名称前面加调料小图，top 为 true 时用强调色。没写 top 就是第一项用强调色
 function drawBars(container, items) {
   container.replaceChildren();
   items.forEach((item, i) => {
-    const row = make("div", "bar-row" + (i === 0 ? " is-top" : ""));
+    const row = make("div", "bar-row" + (item.top ?? i === 0 ? " is-top" : ""));
     const track = make("div", "bar-track");
     const fill = make("div", "bar-fill");
     fill.style.width = `calc((100% - 5em) * ${item.size / 100})`;

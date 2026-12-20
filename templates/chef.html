@@ -8,6 +8,7 @@
     <h1 id="title"></h1>
     <span id="phase"></span>
     <div id="highSalt" class="notice" hidden>⚠ 含高盐食材，实际钠含量更高</div>
+    <div id="notRecording" class="notice" hidden></div>
     <span id="device"></span>
     <button id="fullscreen">全屏</button>
   </div>
@@ -19,7 +20,15 @@
     <p id="lastDish" class="last-dish" hidden></p>
     <p id="notChosen" class="notice" hidden></p>
     <div id="menu" class="menu"></div>
-    <div id="menuButtons" class="chef-buttons"><button id="back"></button></div>
+    <div id="menuButtons" class="chef-buttons">
+      <button id="back"></button>
+      <button id="menuPots" class="open-pots">今天小结</button>
+    </div>
+  </section>
+
+  <!-- 没在做菜时，可以看今天的小结，对比几锅。只能看，不会改动任何记录 -->
+  <section id="potsView" class="view" hidden>
+    {% include "_pots.html" %}
   </section>
 
   <!-- 第二步：放调料。第三步：看结果 -->
@@ -31,6 +40,7 @@
     </div>
     <div id="dishButtons" class="chef-buttons">
       <button id="rename">选错菜了</button>
+      <button id="dishPots" class="open-pots">今天小结</button>
       <button id="next">选下一道菜</button>
       <button id="done" class="primary">完成</button>
     </div>
@@ -65,6 +75,7 @@
 
 {% block scripts %}
 <script src="/static/dish.js"></script>
+<script src="/static/pots.js"></script>
 <script src="/static/chef.js"></script>
 {% if simulating %}<script src="/static/sim.js"></script>{% endif %}
 {% endblock %}

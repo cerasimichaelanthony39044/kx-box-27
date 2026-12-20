@@ -10,15 +10,17 @@ import storage
 from dishbook import DishBook
 from recorder import Recorder
 from sodium import calc_sodium, summarize
+from tests.test_recorder import fixed_seasonings
 
 
 class TempData(unittest.TestCase):
     """测试用的数据存到临时文件夹，不影响真正的数据。"""
 
     def setUp(self):
-        self.seasonings = seasonings.load()
+        self.seasonings = fixed_seasonings()
         self.old_dir = storage.DATA_DIR
         storage.DATA_DIR = tempfile.mkdtemp()
+        seasonings.save(self.seasonings)
         self.book = DishBook("test")
 
     def tearDown(self):

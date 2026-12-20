@@ -13,7 +13,7 @@
   <nav>
     <img src="/static/img/logo.svg" alt="">
     <strong>慧安食谱</strong>
-    {% for name, url, text in [("index", "/", "称重"), ("records", "/records", "菜品记录"), ("recipes", "/recipes", "标准菜谱"), ("stats", "/stats", "统计"), ("seasonings", "/seasonings", "调料登记"), ("calibrate", "/calibrate", "校准")] %}
+    {% for name, url, text in [("index", "/", "称重"), ("records", "/records", "菜品记录"), ("recipes", "/recipes", "标准菜谱"), ("pots", "/pots", "小结对比"), ("stats", "/stats", "统计"), ("seasonings", "/seasonings", "调料登记"), ("calibrate", "/calibrate", "校准")] %}
     <a href="{{ url }}" {% if page == name %}aria-current="page"{% endif %}>{{ text }}</a>
     {% endfor %}
     <a href="/stations" {% if page in ("stations", "hardware", "database", "selftest") %}aria-current="page"{% endif %}>工位</a>

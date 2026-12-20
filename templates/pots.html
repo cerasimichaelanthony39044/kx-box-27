@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}小结对比{% endblock %}
+
+{% block main %}
+{% include "_pots.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/pots.js"></script>
+<script>openPots();</script>
+{% endblock %}

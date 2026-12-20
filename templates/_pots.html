@@ -1,0 +1,49 @@
+{# 今天小结、几锅对比。“小结对比”页面和厨师屏共用 #}
+  <!-- 小结：每一锅用了多少。点一行就是选中，选两锅以上可以对比 -->
+  <section id="potList" class="view">
+    <div class="pot-head">
+      <div class="choices" role="group" aria-label="看哪几天">
+        <button data-range="1">今天</button>
+        <button data-range="7">最近 7 天</button>
+        <button data-range="0">全部</button>
+      </div>
+      <p id="potCount"></p>
+    </div>
+    <div id="potUsed" class="pot-used"></div>
+    <div id="potEmpty" class="panel empty empty-box" hidden></div>
+    <div id="potTable" class="panel pot-table">
+      <table>
+        <thead id="potNames"></thead>
+        <tbody id="potRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 对比 -->
+  <section id="potCompare" class="view" hidden>
+    <div class="hero">
+      <div>
+        <p id="potLabel"></p>
+        <p id="potHeadline" class="top-text"></p>
+        <p id="potReason"></p>
+      </div>
+      <div>
+        <h2 id="potTotalsTitle"></h2>
+        <div id="potTotals" class="bars"></div>
+        <p id="potNote"></p>
+      </div>
+    </div>
+    <div id="potChanges" class="panel pot-changes"></div>
+    <div id="potPanels" class="pot-panels"></div>
+    <div id="potAdvice" class="suggestion">
+      <h2>下次可以</h2>
+      <p id="potAdviceText"></p>
+      <p class="small">按固定的规则算出来的，要不要调整由厨师决定</p>
+    </div>
+  </section>
+
+  <div class="chef-buttons">
+    <button id="potBack">返回</button>
+    <button id="potClear">重新选</button>
+    <button id="potGo" class="primary"></button>
+  </div>

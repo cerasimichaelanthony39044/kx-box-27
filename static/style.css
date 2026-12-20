@@ -407,3 +407,53 @@ dialog #confirmOk { flex: 2; }
 .update { display: flex; flex-direction: column; gap: 0.8rem; }
 .update ul { margin: 0.3rem 0 0; padding-left: 1.4rem; line-height: 1.8; }
 .update .actions { display: flex; gap: 0.6rem; }
+
+/* ---------- 小结和几锅对比：要投到屏幕上，字放大 ---------- */
+#potList { min-height: 0; }
+.pot-head { display: flex; align-items: center; gap: 1.2rem; font-size: 1.2rem; }
+.pot-head .choices button { min-height: 2.6rem; padding: 0.3rem 1.3rem; }
+.pot-used { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.7rem; }
+.pot-used .panel { display: flex; align-items: center; gap: 0.9rem; padding: 0.5rem 1.2rem; font-size: 1.2rem; }
+.pot-used img { height: 3.4rem; }
+.pot-used strong { font-family: var(--number-font); font-size: 2.6rem; line-height: 1.1; }
+.pot-used p { margin-left: auto; white-space: nowrap; }
+.pot-table { flex: 1 1 14rem; min-height: 14rem; max-height: 27rem; padding: 0 1rem 0.5rem; overflow-y: auto; font-size: 1.3rem; }
+.pot-table thead { position: sticky; top: 0; background: var(--surface); }
+.pot-table th { white-space: nowrap; font-size: 1.05rem; }
+.pot-table td { padding: 0.35rem 0.6rem; white-space: nowrap; }
+.pot-table tbody tr { cursor: pointer; }
+.pot-table .is-picked td { background: #dbe7f8; }
+.pot-name { max-width: 11em; overflow: hidden; text-overflow: ellipsis; font-weight: bold; }
+.pot-check { width: 3.4rem; }
+.pot-pick { width: 2.4rem; height: 2.4rem; padding: 0; border: 3px solid var(--line); font-size: 1.4rem; line-height: 1; }
+.pot-cell { width: 12.5%; font-family: var(--number-font); font-size: 1.4rem; line-height: 1.2; }
+.pot-bar { display: block; height: 0.4rem; margin-top: 0.15rem; border-radius: 0 4px 4px 0; background: var(--bar); }
+.is-picked .pot-bar { background: var(--blue); }
+
+#potCompare .hero { min-height: 11.5rem; }
+#potLabel { font-size: 1.4rem; }
+#potHeadline { font-size: 4.2rem; }
+#potHeadline.is-long { font-size: 3rem; font-family: inherit; line-height: 1.4; }
+#potReason { font-size: 1.4rem; }
+#potTotals .bar-name { min-width: 8em; white-space: nowrap; }
+.pot-changes { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 0.3rem; padding: 0.4rem 1.6rem; }
+.change-row { display: grid; grid-template-columns: 6em 7em 1fr 1fr; align-items: center; font-size: 1.7rem; }
+.change-head { color: var(--text-2); font-size: 1.05rem; grid-template-columns: calc(6em * 1.7 / 1.05) calc(7em * 1.7 / 1.05) 1fr 1fr; }
+.change-head span:first-child { grid-column: 2; }
+.change-head span:nth-child(2) { padding-right: 0.8em; text-align: right; }
+.change-head span:nth-child(3) { padding-left: 0.8em; }
+.change-grams { font-family: var(--number-font); }
+.change-side { display: flex; align-items: center; gap: 0.4em; min-height: 1.8em; border-left: 2px solid var(--line); }
+.change-side.is-less { flex-direction: row-reverse; border-left: 0; }
+.change-side > .bar-percent:only-child { padding-left: 0.4em; color: var(--text-2); }
+.is-less .bar-fill { border-radius: 4px 0 0 4px; }
+.change-row.is-top { font-weight: bold; }
+.change-row.is-top .bar-fill { background: var(--blue); }
+.pot-panels { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.7rem; }
+.pot-panels .panel { min-width: 0; padding: 0.6rem 1rem; }
+.pot-panels h2 { font-size: 1.3rem; white-space: nowrap; }
+.pot-panels .bar-name { width: 4.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#potNote { margin-top: 0.4rem; font-size: 0.95rem; }
+#potCompare.is-many .bar-row { font-size: 1.1rem; }
+#potCompare.is-many .bars { gap: 0.15rem; }
+#potAdviceText { font-size: 1.4rem; }

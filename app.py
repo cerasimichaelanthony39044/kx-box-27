@@ -12,6 +12,7 @@ import webbrowser
 
 from flask import Flask, jsonify, render_template, request
 
+import compare
 import config
 import label_reader
 import seasonings
@@ -83,6 +84,11 @@ def recipes_page():
 @app.get("/stats")
 def stats_page():
     return page("stats")
+
+
+@app.get("/pots")
+def pots_page():
+    return page("pots")
 
 
 @app.get("/seasonings")
@@ -245,6 +251,25 @@ def api_delete_recipe():
 def api_stats():
     days = request.args.get("days", 0, type=int)
     return jsonify(book.stats(min(max(days, 0), 3650)))
+
+
+@app.get("/api/summary")
+def api_summary():
+    """做过的菜：每一锅的用量。days 是看最近几天，0 表示全部。"""
+    days = min(max(request.args.get("days", 1, type=int), 0), 3650)
+    return jsonify(compare.summary(book.recent_records(days)[::-1], [s["name"] for s in recorder.seasonings]))
+
+
+@app.get("/api/compare")
+def api_compare():
+    """对比选中的几锅。ids 是用逗号隔开的编号。"""
+    ids = list(dict.fromkeys(request.args.get("ids", "").split(",")))
+    if not 2 <= len(ids) <= compare.MAX_POTS:
+        return jsonify({"problem": f"请选 2 到 {compare.MAX_POTS} 锅"})
+    records = [book.find_record(i) for i in ids]
+    if None in records:             # 别的网页刚删掉了其中一锅，剩下的不能当成全部来比
+        return jsonify({"problem": "有一锅的记录已经删掉了，请重新选"})
+    return jsonify(compare.compare(records))
 
 
 # ---------- 调料登记用的接口 ----------
@@ -419,7 +444,7 @@ def main():
     )
     if args.check:
         web = app.test_client()
-        sys.exit(0 if all(web.get(url).status_code == 200 for url in ("/", "/chef", "/stats", "/update")) else 1)
+        sys.exit(0 if all(web.get(url).status_code == 200 for url in ("/", "/chef", "/pots", "/stats", "/update")) else 1)
 
     threading.Thread(target=read_scales, daemon=True).start()
     threading.Thread(target=update.check, daemon=True).start()      # 悄悄看一眼有没有新版，断网也没关系

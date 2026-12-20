@@ -1,4 +1,6 @@
 # 用模拟秤测试称重规则（CLAUDE.md 第 5 节）。时间是假的，所以几秒钟就能跑完。
+import json
+import os
 import random
 import shutil
 import tempfile
@@ -12,12 +14,18 @@ from simulator import Simulator
 SALT, MSG, SOY, OYSTER = 0, 1, 2, 3
 
 
+def fixed_seasonings():
+    """固定的标签值。不读本机登记的，登记了真实标签，测试也不会跟着变。"""
+    with open(os.path.join(os.path.dirname(__file__), "seasonings.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
 class Kitchen(unittest.TestCase):
     """四个模拟秤和一个假的时钟，别的测试文件也用它。"""
 
     def setUp(self):
         random.seed(1)                      # 让每次测试的随机波动都一样
-        seasonings = storage.load_json("seasonings.json")
+        seasonings = fixed_seasonings()
         calibrations = storage.load_json("calibration_sim.json")
 
         # 测试产生的记录存到临时文件夹，不影响真正的数据
