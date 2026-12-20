@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}硬件监测{% endblock %}
+
+{% block main %}
+<header>
+  <h1>硬件监测</h1>
+  <span>每秒收到 <strong id="rate" class="big-number">0</strong> 行，一共 <strong id="count" class="big-number">0</strong> 行</span>
+</header>
+<div class="split hardware">
+  <section id="charts" class="charts"></section>
+  <section class="panel">
+    <h2>{% if simulating %}模拟秤发来的原始读数{% else %}ESP32 通过 USB 发来的原始读数{% endif %}</h2>
+    <pre id="lines" class="terminal"></pre>
+  </section>
+</div>
+{% endblock %}
+
+{% block aside %}
+{% include "_sim.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/hardware.js"></script>
+{% if simulating %}<script src="/static/sim.js"></script>{% endif %}
+{% endblock %}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} - 慧安食谱</title>
+  <link rel="icon" href="/static/img/logo.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="page-{{ page }}">
+<main>
+  {% block nav %}
+  <nav>
+    <img src="/static/img/logo.svg" alt="">
+    <strong>慧安食谱</strong>
+    {% for name, url, text in [("index", "/", "称重"), ("records", "/records", "菜品记录"), ("recipes", "/recipes", "标准菜谱"), ("stats", "/stats", "统计"), ("seasonings", "/seasonings", "调料登记"), ("calibrate", "/calibrate", "校准")] %}
+    <a href="{{ url }}" {% if page == name %}aria-current="page"{% endif %}>{{ text }}</a>
+    {% endfor %}
+    <a href="/stations" {% if page in ("stations", "hardware", "database", "selftest") %}aria-current="page"{% endif %}>工位</a>
+    <a href="/chef" target="_blank">厨师屏 ↗</a>
+    <span id="device">{% if simulating %}模拟数据{% endif %}</span>
+  </nav>
+  {% endblock %}
+  <div id="message" class="notice" role="alert" hidden></div>
+
+  {% block main %}{% endblock %}
+
+  <footer>仅统计加入的调料，不含食材自带的钠</footer>
+</main>
+{% block aside %}{% endblock %}
+<script src="/static/common.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

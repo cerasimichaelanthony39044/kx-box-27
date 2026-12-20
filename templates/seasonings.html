@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}调料登记{% endblock %}
+
+{% block main %}
+<header>
+  <h1>调料登记</h1>
+  <div id="tabs" class="choices" role="group" aria-label="选择调料"></div>
+  <span>换品牌时才需要重新登记</span>
+</header>
+<div class="split even">
+  <section class="panel">
+    <h2>1. 拍下营养成分表</h2>
+    <p class="actions"><button id="openCamera" class="primary">打开摄像头</button><span id="cameraNote" role="status"></span></p>
+    <div id="camera" hidden>
+      <video id="video" autoplay muted playsinline></video>
+      <p class="actions">
+        <button id="shoot" class="primary">拍照识别</button>
+        <select id="cameras" aria-label="选择摄像头"></select>
+        <button id="closeCamera">关闭</button>
+      </p>
+    </div>
+    <input id="photo" type="file" accept="image/*" class="visually-hidden">
+    <label class="upload" for="photo">
+      <img id="preview" alt="上传的标签照片" hidden>
+      <strong id="reading" role="status">选择已有的照片</strong>
+      <span id="photoHint">正对着标签拍，不要横过来，拍清楚“钠”那一行和上面的“每 100 克”或“每份”。没有照片也可以直接在右边填写。</span>
+    </label>
+  </section>
+  <section class="panel">
+    <h2>2. 核对数字，再保存</h2>
+    <div id="found" class="found" hidden></div>
+    <div class="form-row"><label for="name">名称</label><input id="name" maxlength="10"></div>
+    <div class="form-row"><label for="sodium">钠</label><input id="sodium" type="number" min="0" step="any"><span>毫克</span></div>
+    <div class="form-row"><label for="unit">标签单位</label>
+      <select id="unit"><option value="">请选择</option><option value="100g">每 100 克</option><option value="100ml">每 100 毫升</option><option value="serving">每份</option></select></div>
+    <div class="form-row" id="servingRow"><label for="serving">每份是</label><input id="serving" type="number" min="0" step="any">
+      <select id="servingUnit" aria-label="每份的单位"><option value="g">克</option><option value="ml">毫升</option></select></div>
+    <div id="densityRows">
+      <div class="form-row"><label for="density">密度</label><input id="density" type="number" min="0" step="any"><span>克/毫升</span></div>
+      <label class="check"><input id="measured" type="checkbox"> 这个密度是实测的</label>
+      <p class="small">测法：量出 100 毫升，称它有多少克，再除以 100。没测过时，生抽可以先用 1.15。</p>
+    </div>
+    <p class="actions"><button id="save" class="primary">确认并保存</button> <span id="status"></span></p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/seasonings.js"></script>{% endblock %}

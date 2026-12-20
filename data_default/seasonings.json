@@ -1,0 +1,42 @@
+[
+  {
+    "channel": 0,
+    "name": "盐",
+    "sodium_mg": 39300,
+    "unit": "100g",
+    "density": null,
+    "density_measured": false,
+    "serving_g": null,
+    "label_confirmed": false
+  },
+  {
+    "channel": 1,
+    "name": "鸡精",
+    "sodium_mg": 19000,
+    "unit": "100g",
+    "density": null,
+    "density_measured": false,
+    "serving_g": null,
+    "label_confirmed": false
+  },
+  {
+    "channel": 2,
+    "name": "生抽",
+    "sodium_mg": 6000,
+    "unit": "100ml",
+    "density": 1.15,
+    "density_measured": false,
+    "serving_g": null,
+    "label_confirmed": false
+  },
+  {
+    "channel": 3,
+    "name": "蚝油",
+    "sodium_mg": 4000,
+    "unit": "100g",
+    "density": null,
+    "density_measured": false,
+    "serving_g": null,
+    "label_confirmed": false
+  }
+]

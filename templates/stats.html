@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}统计{% endblock %}
+
+{% block main %}
+<header>
+  <h1>统计</h1>
+  <div class="choices" role="group" aria-label="时间范围">
+    <button data-days="7">最近 7 天</button>
+    <button data-days="30">最近 30 天</button>
+    <button data-days="0">全部</button>
+  </div>
+  <span id="exampleNote"></span>
+</header>
+<div id="empty" class="panel empty empty-box" hidden></div>
+<div id="content">
+  <section class="tiles">
+    <div class="panel tile-top"><img id="topPicture" alt=""><div><p>钠最多来自</p><p><strong id="top"></strong></p></div></div>
+    <div class="panel"><p>记录了</p><p><strong id="count"></strong> 道菜</p></div>
+    <div class="panel"><p>平均每道菜，调料带入的钠</p><p><strong id="average"></strong> 毫克</p></div>
+  </section>
+  <div class="split even">
+    <section class="panel">
+      <h2>各种调料占钠的百分比</h2>
+      <div id="seasoningBars" class="bars"></div>
+    </section>
+    <section class="panel">
+      <h2>调料带入的钠最多的菜（平均每次，毫克）</h2>
+      <div id="dishBars" class="bars wide-names"></div>
+    </section>
+  </div>
+  <section class="panel">
+    <h2>最近做的菜</h2>
+    <table>
+      <thead><tr><th>时间</th><th>菜名</th><th>用量（克）</th><th class="number">钠合计（毫克）</th><th>钠最多来自</th></tr></thead>
+      <tbody id="recent"></tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/stats.js"></script>{% endblock %}

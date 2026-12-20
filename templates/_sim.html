@@ -1,0 +1,14 @@
+{# 模拟控制台。称重页面和厨师屏共用 #}
+{% if simulating %}
+<aside id="sim">
+  <h2>模拟控制台</h2>
+  <p class="small">代替真实的秤，只在模拟模式出现</p>
+  <button data-action="demo">按测试用量放一遍</button>
+  <div id="simRows"></div>
+  <h3>特殊情况</h3>
+  <button data-action="swap">盐和鸡精放错格子</button>
+  <button data-action="put_all">全部放回原位</button>
+  <button data-action="shake">读数抖动 开/关</button>
+  <button data-action="reset">全部装满并复位</button>
+</aside>
+{% endif %}

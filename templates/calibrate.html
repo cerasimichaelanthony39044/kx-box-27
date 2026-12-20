@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}校准{% endblock %}
+
+{% block main %}
+<header>
+  <h1>校准</h1>
+  <span>第一次用、换了秤或者显示不准时才需要做。四个秤分别校准{% if simulating %}。现在是模拟模式，只是练习，重启后恢复{% endif %}</span>
+</header>
+<section id="scales" class="cards"></section>
+<section class="panel steps">
+  <p><strong>第一步</strong>　拿走瓶子，托盘空着，等两秒，点“① 记下空托盘”。</p>
+  <p><strong>第二步</strong>　放上砝码，填砝码的克数，等两秒，点“② 记下砝码”。建议用 200 克或 500 克的砝码。</p>
+  <p><strong>检查</strong>　　砝码还在时，显示的重量应该和砝码一样；拿走后应该接近 0 克。</p>
+  <p><strong>归零</strong>　　以后托盘空着却显示几克时，点“归零”就行，不用重新校准。放着瓶子时不能归零。</p>
+</section>
+{% endblock %}
+
+{% block aside %}
+{% include "_sim.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/calibrate.js"></script>
+{% if simulating %}<script src="/static/sim.js"></script>{% endif %}
+{% endblock %}

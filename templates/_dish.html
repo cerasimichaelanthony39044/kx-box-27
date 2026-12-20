@@ -1,0 +1,34 @@
+{# 钠来自哪里、调料卡片、改进建议。称重页面和厨师屏共用 #}
+  <!-- 3. 钠来自哪里：整个页面最醒目的地方 -->
+  <section class="hero">
+    <div class="headline">
+      <img id="topPicture" alt="" hidden>
+      <div>
+        <p id="topLabel">钠最多来自</p>
+        <p id="topText" class="top-text">—</p>
+        <p>调料带入的钠合计 <strong id="total">0</strong> 毫克</p>
+        <p id="serving">按 <span id="servings"></span> 份平均，每份约 <strong id="perServing">0</strong> 毫克</p>
+      </div>
+    </div>
+    <div class="chart">
+      <h2>各种调料占钠的百分比</h2>
+      <div id="bars" class="bars"></div>
+    </div>
+  </section>
+
+  <!-- 2. 每种调料一张卡片，由 app.js 生成 -->
+  <section id="cards" class="cards"></section>
+
+  <!-- 5. 做完后：和标准比、改进建议 -->
+  <div class="after">
+    <section id="compare" class="suggestion" hidden>
+      <h2>和标准比</h2>
+      <p class="compare-total">钠 <span id="compareTotal"></span> 毫克</p>
+      <p id="compareText"></p>
+    </section>
+    <section id="suggestion" class="suggestion" hidden>
+      <h2>改进建议</h2>
+      <p id="suggestionText"></p>
+      <p class="small">预设建议，需厨师确认</p>
+    </section>
+  </div>

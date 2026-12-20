@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}工位{% endblock %}
+
+{% block main %}
+<header>
+  <h1>工位</h1>
+  <span>台上讲解时，台下三个人各打开一个页面，准备接下来的演示</span>
+</header>
+<section class="stations">
+  <a class="panel" href="/hardware"><h2>B　硬件监测</h2><p>ESP32 发来的原始读数、四个秤的重量曲线</p></a>
+  <a class="panel" href="/database"><h2>C　数据库</h2><p>每放一次调料就多一行，可以现场写 SQL 查询</p></a>
+  <a class="panel" href="/selftest"><h2>D　整机测试</h2><p>自动连做 100 道菜，检查程序算得准不准</p></a>
+</section>
+{% endblock %}

@@ -1,0 +1,391 @@
+# 程序入口：启动网页，并在后台不停地读秤
+# 运行方法：python app.py                  （模拟秤）
+#           python app.py --mode serial    （真实的秤，通过 ESP32）
+import argparse
+import logging
+import socket
+import threading
+import webbrowser
+
+from flask import Flask, jsonify, render_template, request
+
+import config
+import label_reader
+import seasonings
+import storage
+import vision_reader
+from dishbook import DishBook
+from monitor import Monitor
+from recorder import Recorder
+from selftest import SelfTest
+from serial_reader import SerialReader
+from simulator import Simulator
+from sodium import summarize
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024     # 上传的照片最大 20 MB
+recorder = None     # 下面 main() 里创建
+book = None         # 菜品记录和标准菜谱
+source = None       # 读数从哪里来：模拟秤或 ESP32
+simulator = None    # 只有模拟模式才有
+monitor = Monitor()         # 硬件监测页面用
+selftest = SelfTest()       # 整机测试页面用
+
+
+def read_scales():
+    """在后台线程里运行：读到一行就交给 recorder。"""
+    for line in source.lines():
+        recorder.add_line(line)
+        monitor.add(line, recorder.weights())
+
+
+def answer(problems):
+    """统一的返回格式：problems 是要提示的问题，空列表表示成功。"""
+    return jsonify({"ok": not problems, "problems": problems})
+
+
+def body():
+    """网页发来的数据。"""
+    return request.get_json(silent=True) or {}
+
+
+# ---------- 页面 ----------
+
+def page(name):
+    return render_template(name + ".html", page=name, simulating=simulator is not None)
+
+
+@app.get("/")
+def index():
+    return page("index")
+
+
+@app.get("/chef")
+def chef_page():
+    return page("chef")
+
+
+@app.get("/records")
+def records_page():
+    return page("records")
+
+
+@app.get("/recipes")
+def recipes_page():
+    return page("recipes")
+
+
+@app.get("/stats")
+def stats_page():
+    return page("stats")
+
+
+@app.get("/seasonings")
+def seasonings_page():
+    return page("seasonings")
+
+
+@app.get("/calibrate")
+def calibrate_page():
+    return page("calibrate")
+
+
+# 三个工位：台上讲解时，台下各自操作的页面
+@app.get("/stations")
+def stations_page():
+    return page("stations")
+
+
+@app.get("/hardware")
+def hardware_page():
+    return page("hardware")
+
+
+@app.get("/database")
+def database_page():
+    return page("database")
+
+
+@app.get("/selftest")
+def selftest_page():
+    return page("selftest")
+
+
+# ---------- 主页面用的接口 ----------
+
+@app.get("/api/state")
+def api_state():
+    state = recorder.state()
+    state["device"] = source.status()
+    return jsonify(state)
+
+
+@app.post("/api/name")
+def api_name():
+    return answer(recorder.set_name(str(body().get("name", ""))))
+
+
+@app.post("/api/start")
+def api_start():
+    device = source.status()
+    if not device["ok"]:
+        return answer([device["text"]])
+    return answer(recorder.start())
+
+
+@app.post("/api/finish")
+def api_finish():
+    return answer(recorder.finish())
+
+
+@app.post("/api/reset")
+def api_reset():
+    return answer(recorder.reset())
+
+
+@app.post("/api/refill")
+def api_refill():
+    return answer(recorder.refill(body().get("channel")))
+
+
+# ---------- 厨师屏用的接口 ----------
+
+@app.get("/api/menu")
+def api_menu():
+    return jsonify(book.menu())
+
+
+@app.post("/api/chef/choose")
+def api_choose():
+    device = source.status()
+    if not device["ok"]:
+        return answer([device["text"]])
+    return answer(recorder.choose(str(body().get("name", ""))))
+
+
+@app.post("/api/chef/done")
+def api_done():
+    return answer(recorder.done())
+
+
+@app.post("/api/chef/cancel")
+def api_cancel():
+    return answer(recorder.cancel_waiting())
+
+
+@app.post("/api/chef/still")
+def api_still():
+    return answer(recorder.still_cooking())
+
+
+# ---------- 菜品记录、标准菜谱、统计用的接口 ----------
+
+@app.get("/api/records")
+def api_records():
+    return jsonify(book.list_records())
+
+
+@app.post("/api/records/rename")
+def api_rename_record():
+    return answer(book.rename_record(body().get("id"), str(body().get("name", "")).strip()[:30]))
+
+
+@app.post("/api/records/delete")
+def api_delete_record():
+    return answer(book.delete_record(body().get("id")))
+
+
+@app.post("/api/records/examples")
+def api_examples():
+    if simulator is None:
+        return answer(["只有模拟模式才能生成示例"])
+    if body().get("delete"):
+        return answer(book.delete_examples())
+    return answer(book.add_examples(recorder.seasonings))
+
+
+@app.get("/api/recipes")
+def api_recipes():
+    return jsonify({"recipes": book.recipes, "records": book.list_records(), "seasonings": recorder.seasonings})
+
+
+@app.post("/api/recipes/save")
+def api_save_recipe():
+    if body().get("record_id"):
+        return answer(book.save_recipe_from_record(body()["record_id"]))
+    amounts = body().get("amounts")
+    if not isinstance(amounts, dict):
+        return answer(["没有收到用量"])
+    return answer(book.save_recipe(str(body().get("name", "")), amounts, str(body().get("old_name", ""))))
+
+
+@app.post("/api/recipes/sodium")
+def api_recipe_sodium():
+    """编辑标准菜谱时，按现在登记的调料算出钠。"""
+    used = [seasonings.to_number(body().get(s["name"])) or 0 for s in recorder.seasonings]
+    return jsonify(summarize(used, recorder.seasonings))
+
+
+@app.post("/api/recipes/delete")
+def api_delete_recipe():
+    return answer(book.delete_recipe(body().get("name")))
+
+
+@app.get("/api/stats")
+def api_stats():
+    days = request.args.get("days", 0, type=int)
+    return jsonify(book.stats(min(max(days, 0), 3650)))
+
+
+# ---------- 调料登记用的接口 ----------
+
+@app.get("/api/seasonings")
+def api_seasonings():
+    return jsonify(recorder.seasonings)
+
+
+@app.post("/api/seasonings/save")
+def api_save_seasoning():
+    return answer(recorder.save_seasoning(body().get("channel"), body()))
+
+
+@app.post("/api/label/prepare")
+def api_label_prepare():
+    """打开调料登记页面时先准备好视觉模型，拍完就不用等那么久。"""
+    return jsonify({"vision": vision_reader.prepare()})
+
+
+@app.post("/api/label")
+def api_label():
+    """识别标签照片。只返回结果给人确认，不保存照片，也不直接修改调料。"""
+    photo = request.files.get("photo")
+    if photo is None:
+        return jsonify({"sodium_mg": None, "warning": "没有收到照片"})
+    return jsonify(label_reader.read_label(photo.read()))
+
+
+# ---------- 校准用的接口 ----------
+
+@app.get("/api/calibration")
+def api_calibration():
+    return jsonify({"device": source.status(), "scales": recorder.calibration_state()})
+
+
+@app.post("/api/calibrate/<step>")
+def api_calibrate(step):
+    if step not in ("empty", "weight", "zero"):
+        return answer(["没有这个步骤"])
+    return answer(recorder.calibrate(body().get("channel"), step, body().get("grams")))
+
+
+# ---------- 三个工位用的接口 ----------
+
+@app.get("/api/hardware")
+def api_hardware():
+    state = monitor.state(request.args.get("after", 0, type=int))
+    state["device"] = source.status()
+    state["names"] = [c.name for c in recorder.channels]
+    return jsonify(state)
+
+
+@app.get("/api/database")
+def api_database():
+    return jsonify(book.database.overview())
+
+
+@app.post("/api/database/query")
+def api_query():
+    return jsonify(book.database.query(str(body().get("sql", ""))))
+
+
+@app.get("/api/selftest")
+def api_selftest():
+    return jsonify(selftest.state())
+
+
+@app.post("/api/selftest/start")
+def api_selftest_start():
+    # 测试用的是模拟秤，所以用模拟秤的校准值
+    calibrations = storage.load_json("calibration_sim.json")
+    return answer(selftest.start(recorder.seasonings, calibrations))
+
+
+# ---------- 模拟控制台用的接口 ----------
+
+@app.post("/api/sim/<action>")
+def api_sim(action):
+    if simulator is None:
+        return answer(["现在不是模拟模式"])
+    channel = body().get("channel", 0)
+    grams = body().get("grams", 0)
+    if channel not in (0, 1, 2, 3) or not isinstance(grams, (int, float)):
+        return answer(["通道或克数不对"])
+    return answer(simulator.do(action, channel, grams))
+
+
+# ---------- 启动 ----------
+
+def already_running():
+    """端口有人在用，说明程序已经开着了。"""
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", config.WEB_PORT)) == 0
+
+
+def lan_address():
+    """这台电脑在局域网里的地址，别的电脑用它打开网页。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 80))        # 不会真的发数据，只是问系统会用哪个地址
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def main():
+    global recorder, book, source, simulator
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["sim", "serial"], default="sim",
+                        help="sim 用模拟秤，serial 用真实的秤")
+    parser.add_argument("--port", help="ESP32 的串口名，例如 COM14。不写就自动查找")
+    parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    parser.add_argument("--lan", action="store_true", help="让同一个热点里的其他电脑也能打开网页")
+    args = parser.parse_args()
+
+    if already_running():
+        print(f"端口 {config.WEB_PORT} 已被占用，程序可能已经开着了。")
+        print("请先关掉之前的黑色窗口，再重新启动。")
+        return
+
+    if args.mode == "sim":
+        source = simulator = Simulator()
+    else:
+        source = SerialReader(args.port)
+    # 模拟和真实的校准、记录分开存，互不影响
+    # 模拟模式下校准只是练习，不存文件，重启就恢复
+    book = DishBook(args.mode)
+    calibration_file = f"calibration_{args.mode}.json"
+    recorder = Recorder(
+        seasonings.load(),
+        storage.load_json(calibration_file, [None] * len(config.SCALE_TYPES)),
+        book,
+        calibration_file if args.mode == "serial" else None,
+    )
+    threading.Thread(target=read_scales, daemon=True).start()
+
+    url = f"http://127.0.0.1:{config.WEB_PORT}"
+    print("程序已启动，网页地址：" + url)
+    if args.lan:
+        print(f"其他电脑连同一个热点，打开：http://{lan_address()}:{config.WEB_PORT}/stations")
+    print("关掉这个窗口就会停止程序。")
+    if not args.no_browser:
+        threading.Timer(1, webbrowser.open, args=(url,)).start()
+
+    # 网页每秒刷新好几次，不打印每次访问的记录
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
+    app.run(host="0.0.0.0" if args.lan else "127.0.0.1", port=config.WEB_PORT, threaded=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}称重{% endblock %}
+
+{% block main %}
+  <!-- 1. 菜名和按钮 -->
+  <header>
+    <label for="dishName">菜名</label>
+    <input id="dishName" maxlength="30" list="recipeNames" placeholder="例如：青椒炒肉" autocomplete="off">
+    <button id="mainButton" class="primary">开始</button>
+    <button id="cancelButton" hidden>作废重来</button>
+    <button id="standardButton" hidden>设为标准</button>
+    <span id="phase"></span>
+    <div id="highSalt" class="notice" hidden>⚠ 含高盐食材，实际钠含量更高（没算食材自带的钠）</div>
+  </header>
+
+  <datalist id="recipeNames"></datalist>
+
+  {% include "_dish.html" %}
+{% endblock %}
+
+{% block aside %}
+{% include "_sim.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/dish.js"></script>
+<script src="/static/app.js"></script>
+{% if simulating %}<script src="/static/sim.js"></script>{% endif %}
+{% endblock %}

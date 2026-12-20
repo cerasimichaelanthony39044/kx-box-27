@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}厨师屏{% endblock %}
+
+{# 厨师屏上没有菜单栏，避免误点到管理页面 #}
+{% block nav %}
+  <div class="chef-bar">
+    <img src="/static/img/logo.svg" alt="">
+    <h1 id="title"></h1>
+    <span id="phase"></span>
+    <div id="highSalt" class="notice" hidden>⚠ 含高盐食材，实际钠含量更高</div>
+    <span id="device"></span>
+    <button id="fullscreen">全屏</button>
+  </div>
+{% endblock %}
+
+{% block main %}
+  <!-- 第一步：选菜 -->
+  <section id="menuView" class="view" hidden>
+    <p id="lastDish" class="last-dish" hidden></p>
+    <p id="notChosen" class="notice" hidden></p>
+    <div id="menu" class="menu"></div>
+    <div id="menuButtons" class="chef-buttons"><button id="back"></button></div>
+  </section>
+
+  <!-- 第二步：放调料。第三步：看结果 -->
+  <section id="dishView" class="view" hidden>
+    {% include "_dish.html" %}
+    <div id="waiting" class="chef-waiting" hidden>
+      <p><strong id="waitingText"></strong><span id="waitingNext"></span></p>
+      <button id="cancelWaiting">点错了，接着做</button>
+    </div>
+    <div id="dishButtons" class="chef-buttons">
+      <button id="rename">选错菜了</button>
+      <button id="next">选下一道菜</button>
+      <button id="done" class="primary">完成</button>
+    </div>
+  </section>
+
+  <!-- 选菜后的确认 -->
+  <dialog id="confirmDialog">
+    <h2 id="confirmName"></h2>
+    <input id="otherName" maxlength="30" placeholder="菜名" autocomplete="off">
+    <p id="confirmSalt" class="notice">⚠ 含高盐食材，实际钠含量更高<span>这里只统计加入的调料，食材自带的钠没有算进去</span></p>
+    <p id="confirmText"></p>
+    <div class="chef-buttons">
+      <button id="confirmBack">返回</button>
+      <button id="confirmOk" class="primary"></button>
+    </div>
+  </dialog>
+
+  <!-- 太久没动调料时的提醒 -->
+  <dialog id="remindDialog">
+    <h2>这道菜做完了吗？</h2>
+    <p>有一会儿没放调料了。做完了请点一下，不然下一道菜会算在一起。</p>
+    <div class="chef-buttons">
+      <button id="stillCooking">还在做</button>
+      <button id="remindDone" class="primary">做完了</button>
+    </div>
+  </dialog>
+{% endblock %}
+
+{% block aside %}
+{% include "_sim.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/dish.js"></script>
+<script src="/static/chef.js"></script>
+{% if simulating %}<script src="/static/sim.js"></script>{% endif %}
+{% endblock %}

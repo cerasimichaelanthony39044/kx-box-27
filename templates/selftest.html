@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}整机测试{% endblock %}
+
+{% block main %}
+<header>
+  <h1>整机测试</h1>
+  <button id="start" class="primary">开始测试</button>
+  <span>用模拟秤自动做 100 道菜，顺序和用量都随机，再和实际倒出的量对比</span>
+</header>
+<section class="tiles even-tiles">
+  <div class="panel"><p>已经测了</p><p><strong id="done">0</strong> / <span id="all">100</span> 道菜</p></div>
+  <div class="panel"><p>钠的平均误差</p><p><strong id="average">—</strong></p></div>
+  <div class="panel"><p>最大误差</p><p><strong id="max">—</strong></p></div>
+  <div class="panel"><p>“钠最多来自谁”判断对了</p><p><strong id="topOk">—</strong></p></div>
+</section>
+<section class="panel test-panel">
+  <h2>每道菜的误差（%）：往上是算多了，往下是算少了</h2>
+  <div class="test-chart"><div class="chart-range"><span id="high"></span><span>0</span><span id="low"></span></div><div id="bars" class="test-bars"></div></div>
+</section>
+<section class="panel test-table">
+  <h2>最近测的菜</h2>
+  <table>
+    <thead><tr><th>第几道</th><th class="number">实际带入的钠（毫克）</th><th class="number">系统算出的钠（毫克）</th><th class="number">误差</th><th>钠最多来自</th><th>结果</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</section>
+<p class="small">这里检查的是称重和计算的程序。真实的秤误差多大，要用砝码另外测。</p>
+{% endblock %}
+
+{% block scripts %}<script src="/static/selftest.js"></script>{% endblock %}

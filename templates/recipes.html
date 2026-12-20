@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}标准菜谱{% endblock %}
+
+{% block main %}
+<header>
+  <h1>标准菜谱</h1>
+  <button id="newRecipe">新建</button>
+  <span>在“称重”页面输入同样的菜名，就会显示和标准差多少</span>
+</header>
+<div class="split">
+  <section class="panel">
+    <h2>已有的标准</h2>
+    <div id="list" class="list"></div>
+    <p id="empty" class="empty" hidden>还没有标准菜谱。可以点“新建”，也可以在“菜品记录”里把一条记录设为标准。</p>
+  </section>
+  <section id="editor" class="panel" hidden>
+    <div class="form-row"><label for="recipeName">菜名</label><input id="recipeName" maxlength="30"></div>
+    <div id="amounts"></div>
+    <p>按现在登记的调料计算，钠合计 <strong id="recipeTotal">0</strong> 毫克</p>
+    <p class="actions"><button id="save" class="primary">保存</button> <button id="delete">删除</button></p>
+  </section>
+</div>
+<section id="history" class="panel" hidden>
+  <h2>以前做这道菜和标准的对比</h2>
+  <table><thead id="historyHead"></thead><tbody id="historyRows"></tbody></table>
+  <p id="historyEmpty" class="empty">还没有做过这道菜的记录。</p>
+</section>
+{% endblock %}
+
+{% block scripts %}<script src="/static/recipes.js"></script>{% endblock %}

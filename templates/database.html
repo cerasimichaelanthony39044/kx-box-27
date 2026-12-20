@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}数据库{% endblock %}
+
+{% block main %}
+<header>
+  <h1>数据库</h1>
+  <div id="tables" class="choices"></div>
+</header>
+<div class="split even database">
+  <section class="panel">
+    <h2>称重流水：每放一次调料，多一行</h2>
+    <table>
+      <thead><tr><th>序号</th><th>时间</th><th>菜名</th><th>调料</th><th class="number">变化（克）</th><th class="number">钠（毫克）</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table>
+    <p id="logEmpty" class="empty">还没有。选好菜，放一次调料，这里就会多一行。</p>
+  </section>
+  <section class="panel">
+    <h2>程序刚刚写入数据库的语句</h2>
+    <pre id="statements" class="terminal"></pre>
+  </section>
+</div>
+<section class="panel query">
+  <div id="presets" class="choices"><h2>现场查询</h2><span id="queryInfo"></span></div>
+  <div class="query-row">
+    <textarea id="sql" rows="2" spellcheck="false" aria-label="SQL 查询语句"></textarea>
+    <button id="run" class="primary">执行（Ctrl + 回车）</button>
+  </div>
+  <div class="query-result"><table><thead id="resultHead"></thead><tbody id="resultRows"></tbody></table></div>
+</section>
+{% endblock %}
+
+{% block scripts %}<script src="/static/database.js"></script>{% endblock %}

@@ -1,0 +1,5 @@
+# 换行统一：bat 必须用 Windows 的换行，不然双击会出错
+* text=auto
+*.bat text eol=crlf
+*.png binary
+*.stl binary

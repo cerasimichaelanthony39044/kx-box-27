@@ -1,0 +1,28 @@
+# 哪些文件上传到 GitHub。
+# 先默认全部不传，再一样一样放行，免得不小心把照片、截图和文档传上去。
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/requirements*.txt
+!/*.py
+!/*.bat
+!/3d/
+!/data_default/
+!/docs/
+!/esp32/
+!/live_code/
+!/static/
+!/templates/
+!/tests/
+
+# 放行的文件夹里，这些也不传
+__pycache__/
+.pio/
+.env
+*.db
+/3d/旧版/
+# 切片文件只适合我们这台打印机，别人用 stl 自己切
+*.gcode
+# Office 打开文件时的临时文件
+~$*
