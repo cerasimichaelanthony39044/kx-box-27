@@ -1,9 +1,10 @@
-// 调料登记页面：用摄像头拍、选一张照片，或者手动填写，人确认后才保存
+// 调料登记页面：用手机拍、用摄像头拍、选一张照片，或者手动填写，人确认后才保存
 
 let seasonings = [];
 let current = 0;             // 正在登记第几种调料
 let readingNumber = 0;       // 第几次识别，用来丢掉过时的结果
 let stream = null;           // 正在用的摄像头
+let phoneSeen = null;        // 手机传来的照片已经拿到第几张。null 表示没在接收
 let hasVision = false;       // 电脑上有没有视觉模型
 const MAX_SIDE = 2000;       // 照片的长边最多多少像素，太大了识别慢
 
@@ -36,6 +37,7 @@ function open(i) {
 
 function clearPhoto() {
   readingNumber++;
+  $("save").disabled = false;
   $("photo").value = "";
   $("reading").textContent = "选择已有的照片";
   $("openCamera").textContent = "打开摄像头";
@@ -59,7 +61,9 @@ const CAMERA_PROBLEMS = {
 };
 
 async function openCamera(id) {
+  stopPhone();
   closeCamera();
+  $("phoneBox").hidden = true;
   $("cameraNote").textContent = "正在打开……";
   if (!navigator.mediaDevices) {               // 浏览器规定：用别的电脑的地址打开时，不给用摄像头
     $("cameraNote").textContent = "⚠ 只有在运行程序的这台电脑上才能用摄像头";
@@ -104,6 +108,97 @@ function shoot() {
   read(canvas);
 }
 
+// ---------- 用手机拍 ----------
+// 手机扫二维码打开拍照页，拍好的照片传到电脑；这里每秒问一次有没有新照片，有就拿来识别。
+// “收起二维码”只是不显示二维码，还在接收；点“停止接收”、改用摄像头或选照片，就不再接收
+
+let phoneTimer = null;       // 正在接收手机的照片时，每秒问一次的计时器
+let phoneOpened = 0;         // 手机打开拍照页的次数，变多了就说明手机连上了
+
+async function usePhone() {
+  let result;
+  try {
+    const response = await fetch("/api/phone/start", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    result = await response.json();
+  } catch {
+    showMessage("操作没有成功，请检查程序是否还在运行");
+    return;
+  }
+  if (!result.ok) {
+    showMessage(result.problems.join("；"));
+    return;
+  }
+  closeCamera();
+  showQr(result.choices, 0);
+  $("phoneBox").hidden = false;
+  if (phoneTimer === null) {
+    receive(result, "正在等手机扫码");
+  }
+}
+
+// 开始接收：以前传来的照片不算，从现在开始等
+function receive(status, text) {
+  phoneSeen = status.number;
+  phoneOpened = status.opened;
+  $("phoneStatus").textContent = text;
+  $("phoneLine").hidden = false;
+  phoneTimer = setInterval(checkPhone, 1000);
+}
+
+function stopPhone() {
+  if (phoneTimer === null) return;
+  clearInterval(phoneTimer);
+  phoneTimer = phoneSeen = null;
+  $("phoneLine").hidden = $("phoneBox").hidden = true;
+  fetch("/api/phone/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+    .catch(() => {});
+}
+
+// 电脑有好几个地址时（例如开着代理软件），先显示最可能用得上的，手机打不开就换一个
+function showQr(choices, i) {
+  const label = (c) => `${c.name} ${new URL(c.url).hostname}`.trim();
+  const choice = choices[i];
+  $("qr").innerHTML = choice.qr;               // 二维码是程序自己画的 SVG
+  $("qr").hidden = !choice.qr;
+  $("phoneUrl").textContent = choice.url + (choice.name ? `（${choice.name}）` : "");
+  const others = choices.map((c, n) => n === i ? null : makeButton(label(c), () => showQr(choices, n))).filter(Boolean);
+  $("otherUrls").replaceChildren(...(others.length ? [document.createTextNode("手机打不开？换一个地址试试："), ...others] : []));
+}
+
+async function checkPhone() {
+  let status;
+  try {
+    status = await (await fetch("/api/phone/status")).json();
+  } catch {
+    return;                                    // 程序关了也不每秒弹提示
+  }
+  if (phoneTimer === null) return;             // 等回答的时候点了“停止接收”
+  if (!status.running) {                       // 拍照页已经关了，例如程序重启过
+    stopPhone();
+    return;
+  }
+  if (status.opened > phoneOpened) {
+    phoneOpened = status.opened;
+    $("phoneStatus").textContent = "手机已打开拍照页，等它传照片";
+  }
+  if (status.number <= phoneSeen) return;
+  phoneSeen = status.number;
+  try {
+    const response = await fetch(`/api/phone/photo/${status.number}`);
+    if (!response.ok) return;                  // 又来了更新的一张，下一秒再拿
+    const picture = await createImageBitmap(await response.blob());
+    if (phoneTimer === null) return;
+    closeCamera();
+    $("phoneBox").hidden = true;
+    $("phoneStatus").textContent = new Date().toLocaleTimeString("zh-CN") + " 收到手机的照片";
+    read(draw(picture, picture.width, picture.height));
+  } catch {
+    fill({ sodium_mg: null, warning: "手机传来的照片打不开，请再拍一次" });
+  }
+}
+
 // ---------- 识别 ----------
 
 // 把画面或照片画到画布上，太大的缩小
@@ -119,6 +214,7 @@ function draw(picture, width, height) {
 async function readPhoto() {
   const file = $("photo").files[0];
   if (!file) return;
+  stopPhone();
   try {
     const picture = await createImageBitmap(file);
     read(draw(picture, picture.width, picture.height));
@@ -135,6 +231,7 @@ async function read(canvas) {
   $("preview").hidden = false;
   $("photoHint").hidden = $("found").hidden = true;
   $("reading").textContent = "正在识别……";
+  $("save").disabled = true;
 
   const form = new FormData();
   form.append("photo", file, "photo.jpg");
@@ -145,9 +242,18 @@ async function read(canvas) {
   } catch {
     result = { sodium_mg: null, warning: "识别没有成功，请手动输入" };
   }
-  if (number !== readingNumber) return;       // 已经换了调料或换了照片
+  if (number !== readingNumber) return;       // 已经换了调料、换了照片，或者改成手动填写了
+  $("save").disabled = false;
   $("reading").textContent = "换一张照片";
   fill(result);
+}
+
+// 在右边框里显示一句提醒，不动已经填好的数字
+function note(text) {
+  const found = $("found");
+  found.replaceChildren(make("p", "", "⚠ " + text));
+  found.classList.add("is-warn");
+  found.hidden = false;
 }
 
 // 把识别结果填进表单，等人核对
@@ -176,12 +282,25 @@ function fill(r) {
   found.append(make("p", "", r.warning ? "⚠ " + r.warning : agreed + "请和照片核对一遍，没问题再保存"));
 }
 
+$("hidePhone").onclick = () => { $("phoneBox").hidden = true; };
 $("openCamera").onclick = () => openCamera();
 $("cameras").onchange = () => openCamera($("cameras").value);
 $("closeCamera").onclick = closeCamera;
 $("shoot").onclick = shoot;
 $("photo").onchange = readPhoto;
 $("unit").onchange = $("servingUnit").onchange = showRows;
+$("usePhone").onclick = usePhone;
+$("stopPhone").onclick = stopPhone;
+// 识别还没出结果就自己动手填了：不再等识别结果，免得把填好的数字换掉
+for (const id of ["name", "sodium", "unit", "serving", "servingUnit", "density"]) {
+  $(id).addEventListener("input", () => {
+    if (!$("save").disabled) return;
+    readingNumber++;
+    $("save").disabled = false;
+    $("reading").textContent = "换一张照片";
+    note("已改成手动填写，识别结果不会再填进来。请照着瓶子填好，再保存");
+  });
+}
 
 $("save").onclick = async () => {
   const serving = $("unit").value === "serving";
@@ -203,5 +322,8 @@ $("save").onclick = async () => {
 };
 
 load();
+// 刷新页面前正在接收手机的照片，刷新后接着收，手机不用重新扫码
+fetch("/api/phone/status").then((r) => r.json())
+  .then((s) => { if (s.running) receive(s, "还在接收手机的照片。要看二维码，点“用手机拍”"); }).catch(() => {});
 // 一打开页面就让电脑准备好视觉模型，拍的时候就不用等
 fetch("/api/label/prepare", { method: "POST" }).then((r) => r.json()).then((r) => { hasVision = r.vision; }).catch(() => {});

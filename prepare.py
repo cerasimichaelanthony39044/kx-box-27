@@ -7,6 +7,7 @@ from importlib import metadata
 BASIC = "requirements.txt"
 OCR = "requirements-ocr.txt"
 SOURCES = ["https://pypi.tuna.tsinghua.edu.cn/simple", "https://pypi.org/simple"]     # 先用国内的，快一些
+OPTIONAL = {"segno"}      # 没装上也能用的：segno 是画二维码的，没有它网页上只显示地址
 
 
 def version(name):
@@ -38,8 +39,8 @@ def install(filename):
 def main():
     if not install(BASIC):
         print("没有安装成功，请检查网络，再试一次。")
-        # 只是版本旧了一点，照样能用，不耽误启动
-        return 0 if all(version(name) for name, _ in read_list(BASIC)) else 1
+        # 只是版本旧了一点，或者只缺了可有可无的，照样能用，不耽误启动
+        return 0 if all(version(name) for name, _ in read_list(BASIC) if name not in OPTIONAL) else 1
 
     asked = "ocr" in sys.argv                       # 双击了 install_ocr.bat
     if asked or version("rapidocr-onnxruntime"):    # 以前装过的，也跟着清单更新

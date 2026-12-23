@@ -45,7 +45,7 @@ def copy_program(folder):
 
 
 def add_python(folder):
-    """放进 Python，再装上基本的工具（flask、pyserial）和 pip。以后在“设置”里装识别，要用到 pip。"""
+    """放进 Python，再装上基本的工具（requirements.txt 里的）和 pip。以后在“设置”里装识别，要用到 pip。"""
     python = os.path.join(folder, "python")
     zipfile.ZipFile(download_python()).extractall(python)
     # 告诉这个 Python 去哪里找东西：自带的库、装的工具、上一层的程序文件

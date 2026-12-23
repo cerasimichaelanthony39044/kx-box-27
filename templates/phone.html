@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拍标签</title>
+<style>
+  /* 手机上只有这一页，样式直接写在这里 */
+  body { margin: 0; padding: 1.5rem; font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+         background: #f6f7f9; color: #1d2430; text-align: center; }
+  h1 { margin: 0 0 0.5rem; font-size: 1.6rem; }
+  p { margin: 0.5rem 0; line-height: 1.6; }
+  label { display: block; margin: 1.5rem 0; padding: 1.4rem; border-radius: 0.8rem;
+          background: #1b4b9e; color: #fff; font-size: 1.6rem; font-weight: bold; }
+  label:active { background: #143a7d; }
+  #status { min-height: 1.6em; font-size: 1.2rem; font-weight: bold; }
+  #status.good { color: #1f7a3a; }
+  #status.bad { color: #b3261e; }
+  img { max-width: 100%; margin-top: 1rem; border-radius: 0.5rem; }
+  .small { color: #5b6472; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+  <h1>拍营养成分表</h1>
+  <p class="small">先在电脑上选好要登记哪种调料。正对着标签拍，拍清楚“钠”那一行和上面的“每 100 克”或“每份”。</p>
+  <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+  <label for="photo">拍标签</label>
+  <p id="status" role="status"></p>
+  <img id="preview" alt="刚拍的照片" hidden>
+
+<script>
+  const MAX_SIDE = 2000;       // 照片的长边最多多少像素，和电脑上一样，太大了传得慢
+  const status = document.getElementById("status");
+
+  function show(text, kind = "") {
+    status.textContent = text;
+    status.className = kind;
+  }
+
+  // 太大的照片先缩小再传。打不开的格式就原样传，让电脑去试
+  async function shrink(file) {
+    try {
+      const picture = await createImageBitmap(file);
+      const scale = Math.min(1, MAX_SIDE / Math.max(picture.width, picture.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(picture.width * scale);
+      canvas.height = Math.round(picture.height * scale);
+      canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+      return await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
+    } catch {
+      return file;
+    }
+  }
+
+  document.getElementById("photo").onchange = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";                   // 这样再拍一次也会重新传
+    if (!file) return;
+    show("正在传到电脑……");
+    const picture = await shrink(file);
+    const preview = document.getElementById("preview");
+    preview.src = URL.createObjectURL(picture);
+    preview.hidden = false;
+    try {
+      const response = await fetch("/phone/{{ code }}/photo", { method: "POST", body: picture });
+      const result = await response.json();
+      show(result.text, result.ok ? "good" : "bad");
+    } catch {
+      show("传不过去。请确认手机和电脑连的是同一个网络，再拍一次", "bad");
+    }
+  };
+</script>
+</body>
+</html>

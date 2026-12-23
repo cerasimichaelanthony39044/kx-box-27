@@ -15,6 +15,7 @@ from flask import Flask, jsonify, redirect, render_template, request
 import compare
 import config
 import label_reader
+import phone
 import seasonings
 import settings
 import storage
@@ -306,6 +307,45 @@ def api_label():
     return jsonify(label_reader.read_label(photo.read()))
 
 
+# ---------- 用手机拍标签，见 phone.py ----------
+
+@app.post("/api/phone/start")
+def api_phone_start():
+    """在调料登记页面点了“用手机拍”：开始等手机连上来，返回给手机扫的二维码。"""
+    urls, problem = [], None
+    problems = local_only()
+    if not problems:
+        urls, problem = phone.start()
+    if problems or problem:
+        return answer(problems or [problem])
+    # 电脑可能有好几个地址（Wi-Fi、虚拟网卡……），每个都画好二维码，手机打不开时在网页上换一个
+    choices = [{"url": url, "name": name, "qr": phone.qr_code(url)} for url, name in urls]
+    return jsonify({"ok": True, "problems": [], "choices": choices, **phone.status()})
+
+
+@app.post("/api/phone/stop")
+def api_phone_stop():
+    """点了“停止接收”：关掉拍照页，手机再拍也传不过来。"""
+    problems = local_only()
+    if not problems:
+        phone.stop()
+    return answer(problems)
+
+
+@app.get("/api/phone/status")
+def api_phone_status():
+    """手机打开拍照页没有、传来几张照片了。调料登记页面每秒问一次，照片多了就去拿新的那张。"""
+    return jsonify(phone.status())
+
+
+@app.get("/api/phone/photo/<int:number>")
+def api_phone_photo(number):
+    content = phone.photo(number)
+    if content is None:
+        return "", 404
+    return content, 200, {"Content-Type": "image/jpeg", "Cache-Control": "no-store"}
+
+
 # ---------- 校准用的接口 ----------
 
 @app.get("/api/calibration")
@@ -447,12 +487,7 @@ def already_running():
 
 def lan_address():
     """这台电脑在局域网里的地址，别的电脑用它打开网页。"""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("192.0.2.1", 80))        # 不会真的发数据，只是问系统会用哪个地址
-            return s.getsockname()[0]
-        except OSError:
-            return "127.0.0.1"
+    return phone.address() or "127.0.0.1"
 
 
 def main():

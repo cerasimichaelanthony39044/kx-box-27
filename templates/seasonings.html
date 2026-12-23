@@ -10,7 +10,17 @@
 <div class="split even">
   <section class="panel">
     <h2>1. 拍下营养成分表</h2>
-    <p class="actions"><button id="openCamera" class="primary">打开摄像头</button><span id="cameraNote" role="status"></span></p>
+    <p class="actions"><button id="usePhone" class="primary">用手机拍</button><button id="openCamera">打开摄像头</button><span id="cameraNote" role="status"></span></p>
+    <p id="phoneLine" class="actions" hidden><strong id="phoneStatus" role="status"></strong> <button id="stopPhone">停止接收</button></p>
+    <div id="phoneBox" class="phone-box" hidden>
+      <div id="qr"></div>
+      <div>
+        <p><strong>用手机扫这个二维码</strong>，拍好以后照片会自动传到这里识别。</p>
+        <p class="small">手机和这台电脑要连同一个网络，最好让电脑连手机开的热点。扫不了就在手机浏览器里输入：<br><span id="phoneUrl"></span></p>
+        <p id="otherUrls" class="small"></p>
+        <p class="actions"><button id="hidePhone">收起二维码</button></p>
+      </div>
+    </div>
     <div id="camera" hidden>
       <video id="video" autoplay muted playsinline></video>
       <p class="actions">

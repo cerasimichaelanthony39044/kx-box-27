@@ -3,6 +3,7 @@
 
 # ---------- 网页 ----------
 WEB_PORT = 5000
+PHONE_PORT = 5001         # 用手机拍标签时，手机打开的拍照页用这个端口
 
 # ---------- 更新 ----------
 GITHUB = "cerasimichaelanthony39044/kx-box-27"      # 双击 update.bat 时从哪里下载，格式是 用户名/仓库名
