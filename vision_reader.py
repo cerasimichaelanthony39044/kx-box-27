@@ -34,16 +34,41 @@ def call(path, data=None, timeout=5):
         return json.load(response)
 
 
+def models():
+    """Ollama 里已经下载的模型名字。Ollama 没装或者没打开时返回 None。"""
+    try:
+        return [m["name"] for m in call("/api/tags")["models"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def prepare():
     """提前把模型装进显卡，这样拍完照不用等。返回电脑上有没有这个模型。"""
-    try:
-        names = [m["name"] for m in call("/api/tags")["models"]]
-    except (OSError, ValueError, KeyError):
-        return False
-    if config.VISION_MODEL not in names:
+    if config.VISION_MODEL not in (models() or []):
         return False
     threading.Thread(target=load_model, daemon=True).start()
     return True
+
+
+def pull(report):
+    """下载模型（约 3.3 GB），边下边用 report("……") 报进度。返回下载成功没有。"""
+    content = json.dumps({"model": config.VISION_MODEL}).encode()
+    request = urllib.request.Request(config.OLLAMA_URL + "/api/pull", content, {"Content-Type": "application/json"})
+    try:
+        # Ollama 每下一点就发来一行，例如 {"status": "pulling ...", "total": 3300000000, "completed": 1200000000}
+        with opener.open(request, timeout=60) as response:
+            for line in response:
+                step = json.loads(line)
+                if "error" in step:
+                    return False
+                if step.get("status") == "success":
+                    return True
+                total, done = step.get("total"), step.get("completed")
+                if total and done is not None:
+                    report(f"正在下载 {done * 100 // total}%（这一部分共 {total / 1e9:.1f} GB）")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return False
 
 
 def load_model():

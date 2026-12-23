@@ -1,8 +1,11 @@
 # 真实串口：从 ESP32 读数据。和 simulator.py 一样提供 lines() 和 status()
+import json
 import time
 
 import serial
 from serial.tools import list_ports
+
+import config
 
 BAUD_RATE = 115200
 # ESP32 开发板常用的 USB 芯片厂商编号：乐鑫、CH340、CP210x
@@ -18,9 +21,36 @@ def find_port():
     return None
 
 
+def reorder(line, wiring):
+    """ESP32 按针脚的顺序发读数，这里换成通道的顺序（盐、鸡精、生抽、蚝油、油），见 config.WIRING。
+
+    例如 wiring 是 [1, 3, 0, 2, 4]，通道 0 盐就取 ESP32 发来的第 1 个数（从 0 数起）。
+    ESP32 自己的统计（成功、失败次数）也一起换。不是 JSON 的行原样返回。
+    """
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return line
+    if not isinstance(data, dict):
+        return line
+
+    def pick(values):
+        return [values[i] if i < len(values) else None for i in wiring]
+
+    if isinstance(data.get("raw"), list):
+        data["raw"] = pick(data["raw"])
+    info = data.get("info")
+    if isinstance(info, dict):
+        for key in ("ok", "bad"):
+            if isinstance(info.get(key), list):
+                info[key] = pick(info[key])
+    return json.dumps(data)
+
+
 class SerialReader:
-    def __init__(self, port=None):
+    def __init__(self, port=None, wiring=None):
         self.port = port            # None 表示自动查找
+        self.wiring = wiring or config.WIRING
         self.ok = False
         self.text = "正在连接 ESP32"
 
@@ -57,4 +87,4 @@ class SerialReader:
             elif now - last_time > 2:
                 self._set_status(False, "ESP32 插上了，但没有发来读数，请检查是否烧录了程序")
             if line:
-                yield line
+                yield reorder(line, self.wiring)

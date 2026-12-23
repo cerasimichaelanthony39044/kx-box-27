@@ -134,7 +134,7 @@ function describeRecord(r) {
   return { used, sorted, top };
 }
 
-// 有新版时，在菜单的“更新”旁边点一个红点。厨师屏没有菜单，不显示
+// 有新版时，在菜单的“设置”旁边点一个红点。厨师屏没有菜单，不显示
 async function showUpdateDot() {
   try {
     const s = await (await fetch("/api/update")).json();

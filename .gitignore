@@ -13,6 +13,8 @@
 !/docs/
 !/esp32/
 !/live_code/
+# 做便携版用的打包脚本。做好的压缩包在 dist，不上传
+!/package/
 !/static/
 !/templates/
 !/tests/

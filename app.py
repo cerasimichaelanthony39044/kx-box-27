@@ -10,12 +10,13 @@ import threading
 import time
 import webbrowser
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request
 
 import compare
 import config
 import label_reader
 import seasonings
+import settings
 import storage
 import update
 import vision_reader
@@ -33,6 +34,7 @@ recorder = None     # 下面 main() 里创建
 book = None         # 菜品记录和标准菜谱
 source = None       # 读数从哪里来：模拟秤或 ESP32
 simulator = None    # 只有模拟模式才有
+MODE = "sim"        # 现在用的是哪种秤，main() 里按启动参数改
 monitor = Monitor()         # 硬件监测页面用
 selftest = SelfTest()       # 整机测试页面用
 STARTED = time.time()       # 什么时候启动的。更新页面用它判断有没有重启好
@@ -101,9 +103,14 @@ def calibrate_page():
     return page("calibrate")
 
 
+@app.get("/settings")
+def settings_page():
+    return page("settings")
+
+
 @app.get("/update")
 def update_page():
-    return page("update")
+    return redirect("/settings")        # 以前的“更新”页面，现在在“设置”里
 
 
 # 三个工位：台上讲解时，台下各自操作的页面
@@ -370,10 +377,17 @@ def api_update_check():
     return answer(update.check())
 
 
+def local_only():
+    """更新、换秤、装东西，只能在运行程序的这台电脑上点。返回要提示的问题。"""
+    if request.remote_addr != "127.0.0.1" or not request.is_json:
+        return ["只能在运行程序的这台电脑上改"]
+    return []
+
+
 def change_version(action):
     """更新或者退回。成功后过半秒退出，由 start.py 重新启动。"""
-    if request.remote_addr != "127.0.0.1" or not request.is_json:
-        return answer(["只能在运行程序的这台电脑上更新"])
+    if local_only():
+        return answer(local_only())
     if recorder.phase == "cooking":
         return answer(["正在做菜，请做完这一道再更新"])
     problems = action()
@@ -390,6 +404,36 @@ def api_update_install():
 @app.post("/api/update/undo")
 def api_update_undo():
     return change_version(update.undo)
+
+
+# ---------- 设置用的接口 ----------
+
+@app.get("/api/settings")
+def api_settings():
+    return jsonify({"mode": MODE, "modes": settings.MODES, "ocr": settings.ocr_ready(),
+                    "vision": settings.vision_state(), "jobs": settings.jobs})
+
+
+@app.post("/api/settings/mode")
+def api_settings_mode():
+    """换秤。记住选的，过半秒退出，由 start.py 用新的秤重新启动。"""
+    problems = local_only()
+    if not problems and recorder.phase == "cooking":
+        problems = ["正在做菜，请做完这一道再换"]
+    problems = problems or settings.save_mode(body().get("mode"))
+    if not problems:
+        threading.Timer(0.5, os._exit, args=(settings.SWITCH,)).start()
+    return answer(problems)
+
+
+@app.post("/api/settings/ocr")
+def api_settings_ocr():
+    return answer(local_only() or settings.start("ocr", settings.install_ocr))
+
+
+@app.post("/api/settings/model")
+def api_settings_model():
+    return answer(local_only() or settings.start("model", settings.pull_model))
 
 
 # ---------- 启动 ----------
@@ -412,7 +456,7 @@ def lan_address():
 
 
 def main():
-    global recorder, book, source, simulator
+    global recorder, book, source, simulator, MODE
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=["sim", "serial"], default="sim",
@@ -428,6 +472,7 @@ def main():
         print("请先关掉之前的黑色窗口，再重新启动。")
         return
 
+    MODE = args.mode
     if args.mode == "sim":
         source = simulator = Simulator()
     else:
@@ -444,7 +489,7 @@ def main():
     )
     if args.check:
         web = app.test_client()
-        sys.exit(0 if all(web.get(url).status_code == 200 for url in ("/", "/chef", "/pots", "/stats", "/update")) else 1)
+        sys.exit(0 if all(web.get(url).status_code == 200 for url in ("/", "/chef", "/pots", "/stats", "/settings")) else 1)
 
     threading.Thread(target=read_scales, daemon=True).start()
     threading.Thread(target=update.check, daemon=True).start()      # 悄悄看一眼有没有新版，断网也没关系

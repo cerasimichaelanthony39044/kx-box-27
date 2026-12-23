@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+
+{% block main %}
+<header>
+  <h1>设置</h1>
+  <span>现在是 <strong id="current"></strong> 版</span>
+</header>
+<section class="panel update">
+  <h2>用哪种秤</h2>
+  <p id="modeText"></p>
+  <p class="actions"><button id="switchMode" hidden></button></p>
+  <p class="small">换了以后程序会自己重启，大约 10 秒。下次双击“慧安食谱”，也用这一种。</p>
+</section>
+<section class="panel update">
+  <h2 id="title" role="status"></h2>
+  <div id="news"></div>
+  <p class="actions">
+    <button id="install" class="primary" hidden>更新并重启</button>
+    <button id="check">检查更新</button>
+    <button id="undo" hidden>退回上一版</button>
+  </p>
+  <ul class="small">
+    <li>登记的调料、标准菜谱和菜品记录都不会变。</li>
+    <li>秤只有一套，校准值大家共用：每个秤自动用最近一次校准的那一份。</li>
+    <li>更新要连网，其他时候断网也能用。下载和重启大约要半分钟，重启好以后这一页会自己刷新。</li>
+    <li>正式使用的当天先别更新，提前一天更新好，从头走一遍。</li>
+  </ul>
+</section>
+<section class="panel update">
+  <h2>拍标签识别</h2>
+  <p id="ocrText"></p>
+  <p class="actions"><button id="installOcr" hidden>安装（约 320 MB）</button></p>
+</section>
+<section class="panel update">
+  <h2>视觉模型（可以不装）</h2>
+  <p id="visionText"></p>
+  <p class="actions">
+    <button id="getOllama" hidden>打开 Ollama 下载页</button>
+    <button id="pullModel" hidden>下载模型（约 3.3 GB）</button>
+  </p>
+  <p class="small">装好以后，拍照时文字识别和视觉模型会各读一遍，互相核对。要 6 GB 以上显存的显卡。不装也行，只用文字识别。</p>
+</section>
+{% endblock %}
+
+{% block scripts %}<script src="/static/update.js"></script><script src="/static/settings.js"></script>{% endblock %}
