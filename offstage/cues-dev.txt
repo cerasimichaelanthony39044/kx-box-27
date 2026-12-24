@@ -1,0 +1,10 @@
+# 台下工作台 · 程序与测试专员（VS Code 右边的终端）
+# 先在左边把代码打出来（按任意键出代码），再到这里运行。按任意键出字（Tab 整条补全），回车执行；敲完一轮从头再来。
+
+python dev/calc_check.py
+
+sed -n '4,17p' sodium.py
+
+python dev/selftest_run.py
+
+python -m unittest -v tests.test_recorder

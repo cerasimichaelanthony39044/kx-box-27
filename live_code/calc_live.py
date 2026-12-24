@@ -1,5 +1,5 @@
-# 现场写代码：把调料的用量换算成钠
-# 运行：.venv\Scripts\python.exe live_code\calc_live.py
+# 现场写代码（程序与测试专员）：把调料的用量换算成钠
+# 运行：双击 live_code\run.bat
 import json
 import os
 import sys
@@ -16,7 +16,11 @@ def calc(used, s):
     return 0
 
 
-with open(os.path.join(ROOT, "data", "seasonings.json"), encoding="utf-8") as f:
+# 登记好的调料在 data 里；还没打开过程序时用自带的
+path = os.path.join(ROOT, "data", "seasonings.json")
+if not os.path.exists(path):
+    path = os.path.join(ROOT, "data_default", "seasonings.json")
+with open(path, encoding="utf-8") as f:
     seasonings = [s for s in json.load(f) if s["name"] in USED and s["unit"] != "serving"]
 
 results = {s["name"]: calc(USED[s["name"]], s) for s in seasonings}

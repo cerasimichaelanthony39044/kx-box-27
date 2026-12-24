@@ -1,0 +1,55 @@
+{
+  "name": "huian-offstage",
+  "displayName": "Huian Offstage",
+  "description": "慧安食谱台下工作台：按任意键把代码打出来",
+  "publisher": "huian-demo",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "huianOffstage.finish",
+        "title": "台下：把代码一次补完"
+      },
+      {
+        "command": "huianOffstage.restartTerminals",
+        "title": "台下：重开终端"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "ctrl+enter",
+        "command": "huianOffstage.finish",
+        "when": "editorTextFocus && huianOffstage.active"
+      }
+    ],
+    "configuration": {
+      "title": "Huian Offstage",
+      "properties": {
+        "huianOffstage.cueFile": {
+          "type": "string",
+          "default": "",
+          "description": "补全清单的路径（相对打开的文件夹）。留空则插件不工作"
+        },
+        "huianOffstage.terminals": {
+          "type": "array",
+          "default": [],
+          "description": "打开时在右边开的终端 [{name, shellPath, shellArgs, cwd, env}]"
+        }
+      }
+    }
+  }
+}

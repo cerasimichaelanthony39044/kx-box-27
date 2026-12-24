@@ -1,0 +1,15 @@
+# 台下工作台 · 项目负责人（命令行窗口）
+# 一行一条命令：按任意键出字（Tab 整条补全），回车执行。全部敲完从头再来。
+# 每条命令做什么见《台下工作台说明.txt》。轮到自己上台前，把窗口最小化。
+
+python pm/records.py
+
+python pm/top.py
+
+python pm/labels.py
+
+grep 腊肉 config.py
+
+python pm/high_salt.py
+
+python -m unittest -v tests.test_sodium

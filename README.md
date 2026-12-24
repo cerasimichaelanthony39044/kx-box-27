@@ -227,6 +227,7 @@ ESP32 的程序在 `esp32/scale_reader/`。**新板子要先烧录一次**，以
 | `storage.py` | 读写 `data` 里的文件 |
 | `templates/`、`static/` | 网页。颜色在 `static/style.css` 最上面，调料小图在 `static/img/` |
 | `live_code/` | 现场写代码用：`calc_live.py` 是要写的，`calc_answer.py` 是答案，`run.bat` 双击运行 |
+| `offstage/`、`台下工作台.bat` | 台下工作台：双击 bat 选自己是谁，按任意键把代码和命令一个字一个字打出来，回车真的运行。脚本调用正式程序的函数、读真数据，只读。每条命令做什么见 `offstage/台下工作台说明.txt` |
 | `tests/` | 自动测试 |
 | `start_tests.bat` | 双击运行全部自动测试 |
 | `version.json` | 版本号和每一版改了什么，最新的写在最前面 |
