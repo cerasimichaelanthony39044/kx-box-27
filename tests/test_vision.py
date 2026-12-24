@@ -62,5 +62,20 @@ class TestVision(unittest.TestCase):
         self.assertEqual((r["sodium_mg"], r["warning"], r["agreed"]), (4000, "", False))
 
 
+
+@unittest.skipUnless(label_reader.find_spec("rapidocr_onnxruntime"), "这台电脑没装文字识别")
+class TestTurnedPhoto(unittest.TestCase):
+    """手机横着拍、倒着拍，照片里的字是躺着的，也要能读出钠（label_sample.jpg 是自己画的假标签）"""
+
+    def test_turned(self):
+        import cv2
+        image = cv2.imread("tests/label_sample.jpg")
+        for turn in (None, cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180):
+            with self.subTest(turn=turn):
+                photo = image if turn is None else cv2.rotate(image, turn)
+                result = label_reader.read_photo(cv2.imencode(".jpg", photo)[1].tobytes())
+                self.assertEqual((result["sodium_mg"], result["basis"]), (6000, "100ml"))
+
+
 if __name__ == "__main__":
     unittest.main()

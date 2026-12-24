@@ -151,7 +151,8 @@ def parse(texts):
 
 
 def read_photo(image_bytes):
-    """识别一张照片。没读好，就去掉彩色花纹再试一次。"""
+    """识别一张照片。没读好，就去掉彩色花纹再试一次；还找不到钠，就把照片转个方向再读。"""
+    import cv2
     from rapidocr_onnxruntime import RapidOCR
     image = open_photo(image_bytes)
     if image is None:
@@ -162,6 +163,13 @@ def read_photo(image_bytes):
         second = parse(find_texts(engine, remove_pattern(image)))
         if not second["warning"] or result["sodium_mg"] is None:
             result = second
+    # 手机横着拍，或者照片没转正时，字是横躺着的，一个字也认不出来
+    for turn in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE, cv2.ROTATE_180):
+        if result["sodium_mg"] is not None:
+            break
+        turned = parse(find_texts(engine, cv2.rotate(image, turn)))
+        if turned["sodium_mg"] is not None:
+            result = turned
     return result
 
 
