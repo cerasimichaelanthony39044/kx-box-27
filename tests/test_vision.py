@@ -70,11 +70,42 @@ class TestTurnedPhoto(unittest.TestCase):
     def test_turned(self):
         import cv2
         image = cv2.imread("tests/label_sample.jpg")
-        for turn in (None, cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180):
+        for turn in (None, cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
             with self.subTest(turn=turn):
                 photo = image if turn is None else cv2.rotate(image, turn)
                 result = label_reader.read_photo(cv2.imencode(".jpg", photo)[1].tobytes())
-                self.assertEqual((result["sodium_mg"], result["basis"]), (6000, "100ml"))
+                self.assertEqual((result["sodium_mg"], result["basis"], result["warning"]), (6000, "100ml", ""))
+
+
+
+def cell(text, x, y):
+    """假装文字识别在 (x, y) 认出了一段字"""
+    return {"text": text, "x": x, "y": y, "height": 30, "width": 30 * len(text)}
+
+
+class TestMisread(unittest.TestCase):
+    """真标签上，“钠”字常被认错或漏掉（2026-12-24 用手机拍的蚝油、生抽就是这样）"""
+    HEADER = [cell("项目", 0, 0), cell("每份(15g)", 200, 0), cell("营养素参考值%", 400, 0)]
+
+    def test_gang(self):
+        # 蚝油：“钠”被认成了“钢”
+        result = label_reader.parse(self.HEADER + [cell("钢", 0, 300), cell("642mg", 200, 305), cell("32%", 400, 300)])
+        self.assertEqual((result["sodium_mg"], result["basis"], result["amount"], result["warning"]), (642, "serving_g", 15, ""))
+
+    def test_only_mg(self):
+        # 生抽：“钠”字整个漏掉了，表里只有一个毫克数，就用它，并提醒核对
+        result = label_reader.parse(self.HEADER + [cell("34kJ", 200, 100), cell("707mg", 200, 300), cell("35%", 400, 290)])
+        self.assertEqual((result["sodium_mg"], result["percent"]), (707, 35))
+        self.assertIn("请核对", result["warning"])
+
+    def test_two_mg(self):
+        # 有两个毫克数（例如还标了钙），分不清哪个是钠，就不猜
+        result = label_reader.parse(self.HEADER + [cell("120mg", 200, 200), cell("707mg", 200, 300)])
+        self.assertIsNone(result["sodium_mg"])
+
+    def test_lying(self):
+        self.assertFalse(label_reader.lying(self.HEADER))
+        self.assertTrue(label_reader.lying([{**c, "height": c["width"], "width": c["height"]} for c in self.HEADER]))
 
 
 if __name__ == "__main__":

@@ -294,8 +294,8 @@ def api_save_seasoning():
 
 @app.post("/api/label/prepare")
 def api_label_prepare():
-    """打开调料登记页面时先准备好视觉模型，拍完就不用等那么久。"""
-    return jsonify({"vision": vision_reader.prepare()})
+    """打开调料登记页面时先准备好文字识别和视觉模型，拍完就不用等那么久。"""
+    return jsonify({"ocr": label_reader.start_worker(), "vision": vision_reader.prepare()})
 
 
 @app.post("/api/label")

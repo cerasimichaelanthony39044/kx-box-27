@@ -7,12 +7,17 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from importlib.util import find_spec
 
 import vision_reader
 
 TIMEOUT = 60      # 最多等多少秒
+MAX_SIDE = 1600   # 照片的长边超过这么多像素，先缩小再识别
+
+worker = None                    # 一直开着的文字识别程序，见 start_worker
+worker_lock = threading.Lock()   # 一次只交给它一张照片
 
 NUMBER = r"(\d+(?:\.\d+)?)"
 GRAM = r"(?:克|[gG9])"
@@ -26,8 +31,9 @@ def open_photo(image_bytes):
     if not image_bytes:
         return None
     image = cv2.imdecode(numpy.frombuffer(image_bytes, numpy.uint8), cv2.IMREAD_COLOR)
-    if image is not None and max(image.shape[:2]) > 2000:
-        scale = 2000 / max(image.shape[:2])
+    # 用手机拍的真标签试过：长边 1600 像素读得最准，比 2000 快三成；再小，小字就认不清了
+    if image is not None and max(image.shape[:2]) > MAX_SIDE:
+        scale = MAX_SIDE / max(image.shape[:2])
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return image
 
@@ -39,7 +45,7 @@ def remove_pattern(image):
 
 
 def find_texts(engine, image):
-    """识别照片里的文字，返回 [{"text", "x", "y", "height"}, ...]，已把倾斜扶正。"""
+    """识别照片里的文字，返回 [{"text", "x", "y", "height", "width"}, ...]，已把倾斜扶正。"""
     result, _ = engine(image)
     if not result:
         return []
@@ -61,8 +67,16 @@ def find_texts(engine, image):
             "x": cx * math.cos(angle) + cy * math.sin(angle),
             "y": cy * math.cos(angle) - cx * math.sin(angle),
             "height": math.hypot(box[3][0] - box[0][0], box[3][1] - box[0][1]),
+            "width": math.hypot(box[1][0] - box[0][0], box[1][1] - box[0][1]),
         })
     return texts
+
+
+def lying(texts):
+    """照片里的字是不是竖着的（手机横着拍，或者照片没转正）：竖长条的字比横长条的多。"""
+    tall = sum(t["height"] > t["width"] * 1.5 for t in texts)
+    wide = sum(t["width"] > t["height"] * 1.5 for t in texts)
+    return tall > wide
 
 
 def clean(text):
@@ -115,8 +129,8 @@ def parse(texts):
     basis, amount, column = find_basis(texts)
     result = {"sodium_mg": None, "basis": basis, "amount": amount, "percent": None, "line": "", "warning": ""}
 
-    # 找“钠”字开头的那一格。配料表里的“谷氨酸钠”等不算
-    heads = [t for t in texts if re.match(r"^[^\u4e00-\u9fff\d]*[钠纳](?![\u4e00-\u9fff])", clean(t["text"]))]
+    # 找“钠”字开头的那一格。配料表里的“谷氨酸钠”等不算。“钠”常被认成“纳”“钢”，营养成分表里不会有这两个字
+    heads = [t for t in texts if re.match(r"^[^\u4e00-\u9fff\d]*[钠纳钢](?![\u4e00-\u9fff])", clean(t["text"]))]
     for head in heads:
         row = find_row(texts, head)
         values, percents = [], []
@@ -141,6 +155,8 @@ def parse(texts):
         break
 
     if result["sodium_mg"] is None:
+        only_mg(texts, result)
+    if result["sodium_mg"] is None:
         result["warning"] = "没有找到钠含量，请正对着标签重拍一张，或者手动输入"
     elif basis is None:
         result["warning"] = "没看清是每 100 克、每 100 毫升还是每份，请自己选择"
@@ -150,28 +166,49 @@ def parse(texts):
     return result
 
 
-def read_photo(image_bytes):
-    """识别一张照片。没读好，就去掉彩色花纹再试一次；还找不到钠，就把照片转个方向再读。"""
+def only_mg(texts, result):
+    """没认出“钠”字时用：营养成分表里一般只有钠用毫克，表里只有一个毫克数，就当它是钠，提醒人核对。"""
+    found = [(float(number), t) for t in texts
+             for number in re.findall(NUMBER + r"(?:毫克|[mM][gG9q])", clean(t["text"]))]
+    if len(found) != 1:
+        return
+    value, cell = found[0]
+    # 同一行右边写着百分比的，是营养素参考值
+    same_row = [t for t in texts if t["x"] > cell["x"] and abs(t["y"] - cell["y"]) < cell["height"] * 0.6]
+    percents = [float(p) for t in same_row for p in re.findall(NUMBER + "%", clean(t["text"]))]
+    result.update(sodium_mg=value, percent=percents[0] if percents else None,
+                  line=" ".join(t["text"] for t in [cell, *same_row]),
+                  warning="没认出“钠”字，用的是表里唯一的毫克数，请核对这是不是钠")
+
+
+def read_photo(image_bytes, engine=None):
+    """识别一张照片。字是竖着的，先把照片转正；没读好，再去掉彩色花纹试一次。"""
     import cv2
     from rapidocr_onnxruntime import RapidOCR
     image = open_photo(image_bytes)
     if image is None:
         return failed("这张图片打不开，请用 JPG 或 PNG 格式")
-    engine = RapidOCR()
-    result = parse(find_texts(engine, image))
+    engine = engine or RapidOCR()
+    texts = find_texts(engine, image)
+    # 手机横着拍，或者照片没转正时，字是竖着的，认不出来。往两边各转一次，看哪边读得好
+    if lying(texts):
+        choices = []
+        for turn in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
+            turned = cv2.rotate(image, turn)
+            turned_texts = find_texts(engine, turned)
+            found = parse(turned_texts)
+            if found["sodium_mg"] is not None and not found["warning"]:
+                return found                                # 转对了，读得清清楚楚
+            choices.append((found["sodium_mg"] is not None, turned, turned_texts))
+        ok, turned, turned_texts = max(choices, key=lambda c: c[0])
+        if ok:
+            image, texts = turned, turned_texts
+    result = parse(texts)
     if result["warning"]:
         second = parse(find_texts(engine, remove_pattern(image)))
         if not second["warning"] or result["sodium_mg"] is None:
             result = second
-    # 手机横着拍，或者照片没转正时，字是横躺着的，一个字也认不出来
-    for turn in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE, cv2.ROTATE_180):
-        if result["sodium_mg"] is not None:
-            break
-        turned = parse(find_texts(engine, cv2.rotate(image, turn)))
-        if turned["sodium_mg"] is not None:
-            result = turned
     return result
-
 
 def failed(reason):
     """没读出来时返回的结果，格式和读出来时一样。"""
@@ -224,21 +261,69 @@ def read_label(image_bytes):
         return combine(text.result(), seen.result())
 
 
-def read_text(image_bytes):
-    """用文字识别工具读。
+def start_worker():
+    """开好文字识别程序，让它先把识别工具装进内存。没装文字识别时返回 False。
 
+    打开“调料登记”页面时就调用，拍完照就不用再等它启动（配置低的电脑要好几秒）。
     识别工具在有些电脑上会直接崩溃，所以单独开一个程序运行它（就是运行本文件），
     这样它崩溃了，称重也不受影响。
     """
+    global worker
     if find_spec("rapidocr_onnxruntime") is None:
+        return False
+    with worker_lock:
+        if worker is None or worker.poll() is not None:
+            worker = subprocess.Popen([sys.executable, os.path.abspath(__file__)], stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return True
+
+
+def read_text(image_bytes):
+    """用文字识别工具读：交给一直开着的识别程序，最多等 TIMEOUT 秒。"""
+    global worker
+    if not start_worker():
         return failed("这台电脑没装文字识别，请手动输入。想用的话，关掉程序，双击 install_ocr.bat")
-    try:
-        done = subprocess.run([sys.executable, os.path.abspath(__file__)], input=image_bytes,
-                              capture_output=True, timeout=TIMEOUT)
-        return json.loads(done.stdout.splitlines()[-1])
-    except (subprocess.TimeoutExpired, ValueError, IndexError):
-        return failed("文字识别工具没有正常运行，请手动输入")
+    with worker_lock:
+        program, answer = worker, []
+
+        def ask():
+            try:
+                program.stdin.write(len(image_bytes).to_bytes(4, "big") + image_bytes)
+                program.stdin.flush()
+                for line in program.stdout:         # 识别工具自己也可能打印几行，只认结果那一行
+                    if line.startswith(b"{"):
+                        answer.append(json.loads(line))
+                        return
+            except (OSError, ValueError):
+                pass
+
+        thread = threading.Thread(target=ask, daemon=True)
+        thread.start()
+        thread.join(TIMEOUT)
+        if answer:
+            return answer[0]
+        program.kill()                              # 卡住或者崩溃了：关掉，下次重新开一个
+        worker = None
+    return failed("文字识别工具没有正常运行，请手动输入")
+
+
+def serve():
+    """识别程序本身：一直开着，一张一张地收照片、识别、交回结果。主程序关了，它也跟着结束。"""
+    from rapidocr_onnxruntime import RapidOCR
+    engine = RapidOCR()
+    received, sent = sys.stdin.buffer, sys.stdout.buffer
+    while True:
+        head = received.read(4)                     # 前 4 个字节是照片有多大
+        if len(head) < 4:
+            return
+        image_bytes = received.read(int.from_bytes(head, "big"))
+        try:
+            result = read_photo(image_bytes, engine)
+        except Exception:                           # 这一张出了错，下一张照样识别
+            result = failed("这张照片识别时出错了，请重拍一张，或者手动输入")
+        sent.write(json.dumps(result).encode() + b"\n")
+        sent.flush()
 
 
 if __name__ == "__main__":
-    print(json.dumps(read_photo(sys.stdin.buffer.read())))
+    serve()
