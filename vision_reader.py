@@ -42,12 +42,16 @@ def models():
         return None
 
 
+usable = None   # 这台电脑能不能用视觉模型。None 是还不知道，打开“调料登记”页面时 prepare() 会查一次
+
+
 def prepare():
     """提前把模型装进显卡，这样拍完照不用等。返回电脑上有没有这个模型。"""
-    if config.VISION_MODEL not in (models() or []):
-        return False
-    threading.Thread(target=load_model, daemon=True).start()
-    return True
+    global usable
+    usable = config.VISION_MODEL in (models() or [])
+    if usable:
+        threading.Thread(target=load_model, daemon=True).start()
+    return usable
 
 
 def pull(report):
@@ -81,7 +85,9 @@ def load_model():
 
 def look(image_bytes):
     """看一张照片，返回模型照抄的内容 {"product", "header", "sodium"}。用不了时返回 None。"""
-    question = {"role": "user", "content": PROMPT, "images": [base64.b64encode(image_bytes).decode()]}
+    if usable is False:
+        return None     # 已经查过这台电脑用不了（没装 Ollama 时，每连一次都要白等 2 秒）
+    question ={"role": "user", "content": PROMPT, "images": [base64.b64encode(image_bytes).decode()]}
     try:
         answer = call("/api/chat", {
             "model": config.VISION_MODEL,

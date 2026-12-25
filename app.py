@@ -528,6 +528,7 @@ def main():
 
     threading.Thread(target=read_scales, daemon=True).start()
     threading.Thread(target=update.check, daemon=True).start()      # 悄悄看一眼有没有新版，断网也没关系
+    label_reader.start_worker()     # 先把文字识别开好，到拍标签时就不用等它启动
 
     url = f"http://127.0.0.1:{config.WEB_PORT}"
     print("程序已启动，网页地址：" + url)

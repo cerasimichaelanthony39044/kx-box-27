@@ -264,7 +264,7 @@ def read_label(image_bytes):
 def start_worker():
     """开好文字识别程序，让它先把识别工具装进内存。没装文字识别时返回 False。
 
-    打开“调料登记”页面时就调用，拍完照就不用再等它启动（配置低的电脑要好几秒）。
+    程序启动时和打开“调料登记”页面时调用，拍完照就不用再等它启动（配置低的电脑要好几秒）。
     识别工具在有些电脑上会直接崩溃，所以单独开一个程序运行它（就是运行本文件），
     这样它崩溃了，称重也不受影响。
     """
@@ -309,8 +309,17 @@ def read_text(image_bytes):
 
 def serve():
     """识别程序本身：一直开着，一张一张地收照片、识别、交回结果。主程序关了，它也跟着结束。"""
+    import cv2
     from rapidocr_onnxruntime import RapidOCR
     engine = RapidOCR()
+    # 识别工具第一次读照片要多花一两秒。开好后先读一遍测试用的假标签（自己画的），
+    # 放大成手机竖拍照片缩小后的大小（宽:高 = 3:4），等真拍照时就快了
+    practice = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests", "label_sample.jpg")
+    try:
+        with open(practice, "rb") as f:
+            engine(cv2.resize(open_photo(f.read()), (MAX_SIDE * 3 // 4, MAX_SIDE)))
+    except Exception:
+        pass                                        # 热身没成功也没关系，只是第一张慢一点
     received, sent = sys.stdin.buffer, sys.stdout.buffer
     while True:
         head = received.read(4)                     # 前 4 个字节是照片有多大
