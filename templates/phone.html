@@ -31,6 +31,8 @@
 <script>
   const MAX_SIDE = 2000;       // 照片的长边最多多少像素，和电脑上一样，太大了传得慢
   const status = document.getElementById("status");
+  const preview = document.getElementById("preview");
+  let upload = null;
 
   function show(text, kind = "") {
     status.textContent = text;
@@ -46,7 +48,9 @@
       canvas.width = Math.round(picture.width * scale);
       canvas.height = Math.round(picture.height * scale);
       canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
-      return await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
+      picture.close();
+      const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
+      return blob || file;
     } catch {
       return file;
     }
@@ -56,17 +60,23 @@
     const file = event.target.files[0];
     event.target.value = "";                   // 这样再拍一次也会重新传
     if (!file) return;
+    upload?.abort();
+    upload = new AbortController();
+    const { signal } = upload;
+    preview.hidden = true;
+    if (preview.src) URL.revokeObjectURL(preview.src);
+    preview.removeAttribute("src");
     show("正在传到电脑……");
     const picture = await shrink(file);
-    const preview = document.getElementById("preview");
+    if (signal.aborted) return;                // 压缩时又拍了一张
     preview.src = URL.createObjectURL(picture);
     preview.hidden = false;
     try {
-      const response = await fetch("/phone/{{ code }}/photo", { method: "POST", body: picture });
+      const response = await fetch("/phone/{{ code }}/photo", { method: "POST", body: picture, signal });
       const result = await response.json();
-      show(result.text, result.ok ? "good" : "bad");
+      if (!signal.aborted) show(result.text, result.ok ? "good" : "bad");
     } catch {
-      show("传不过去。请确认手机和电脑连的是同一个网络，再拍一次", "bad");
+      if (!signal.aborted) show("传不过去。请确认手机和电脑连的是同一个网络，再拍一次", "bad");
     }
   };
 </script>

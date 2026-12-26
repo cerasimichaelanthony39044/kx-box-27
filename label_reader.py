@@ -127,7 +127,8 @@ def find_row(texts, head):
 def parse(texts):
     """从识别出的文字里找到钠那一行，区分毫克数和百分比。"""
     basis, amount, column = find_basis(texts)
-    result = {"sodium_mg": None, "basis": basis, "amount": amount, "percent": None, "line": "", "warning": ""}
+    result = {"sodium_mg": None, "basis": basis, "amount": amount, "percent": None,
+              "line": "", "inferred": False, "warning": ""}
 
     # 找“钠”字开头的那一格。配料表里的“谷氨酸钠”等不算。“钠”常被认成“纳”“钢”，营养成分表里不会有这两个字
     heads = [t for t in texts if re.match(r"^[^\u4e00-\u9fff\d]*[钠纳钢](?![\u4e00-\u9fff])", clean(t["text"]))]
@@ -167,7 +168,7 @@ def parse(texts):
 
 
 def only_mg(texts, result):
-    """没认出“钠”字时用：营养成分表里一般只有钠用毫克，表里只有一个毫克数，就当它是钠，提醒人核对。"""
+    """没认出“钠”字时，表里唯一的毫克数可以先填入，留给人核对。"""
     found = [(float(number), t) for t in texts
              for number in re.findall(NUMBER + r"(?:毫克|[mM][gG9q])", clean(t["text"]))]
     if len(found) != 1:
@@ -175,10 +176,15 @@ def only_mg(texts, result):
     value, cell = found[0]
     # 同一行右边写着百分比的，是营养素参考值
     same_row = [t for t in texts if t["x"] > cell["x"] and abs(t["y"] - cell["y"]) < cell["height"] * 0.6]
-    percents = [float(p) for t in same_row for p in re.findall(NUMBER + "%", clean(t["text"]))]
+    row = [cell, *same_row]  # 毫克数和百分比也可能被识别成同一段文字
+    percents = [float(p) for t in row for p in re.findall(NUMBER + "%", clean(t["text"]))]
     result.update(sodium_mg=value, percent=percents[0] if percents else None,
-                  line=" ".join(t["text"] for t in [cell, *same_row]),
-                  warning="没认出“钠”字，用的是表里唯一的毫克数，请核对这是不是钠")
+                  line=" ".join(t["text"] for t in row), inferred=True)
+
+
+def needs_retry(result):
+    """只按毫克数推测时，页面不用标黄，但仍要再读一次，优先用看清了行名的结果。"""
+    return result["inferred"] or bool(result["warning"])
 
 
 def read_photo(image_bytes, engine=None):
@@ -197,18 +203,19 @@ def read_photo(image_bytes, engine=None):
             turned = cv2.rotate(image, turn)
             turned_texts = find_texts(engine, turned)
             found = parse(turned_texts)
-            if found["sodium_mg"] is not None and not found["warning"]:
+            if not needs_retry(found):
                 return found                                # 转对了，读得清清楚楚
             choices.append((found["sodium_mg"] is not None, turned, turned_texts))
         ok, turned, turned_texts = max(choices, key=lambda c: c[0])
         if ok:
             image, texts = turned, turned_texts
     result = parse(texts)
-    if result["warning"]:
+    if needs_retry(result):
         second = parse(find_texts(engine, remove_pattern(image)))
-        if not second["warning"] or result["sodium_mg"] is None:
+        if not needs_retry(second) or result["sodium_mg"] is None:
             result = second
     return result
+
 
 def failed(reason):
     """没读出来时返回的结果，格式和读出来时一样。"""

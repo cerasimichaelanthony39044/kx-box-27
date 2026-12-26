@@ -260,6 +260,7 @@ p.actions button { padding: 0.3rem 1.2rem; }
 #recipeTotal { font-family: var(--number-font); font-size: 1.8rem; color: var(--blue); }
 .check { display: block; margin: 0.4rem 0 0.2rem; }
 .found { padding: 0.5rem 0.8rem; border: 2px solid var(--good-line); border-radius: 0.5rem; background: var(--good-bg); }
+.found.is-inferred:not(.is-warn) { padding-inline: 0; border: 0; background: transparent; }
 .found.is-warn { border-color: var(--warn-line); background: var(--warn-bg); }
 
 /* ---------- 三个工位：硬件监测、数据库、整机测试 ---------- */

@@ -2,20 +2,26 @@
 
 let seasonings = [];
 let current = 0;             // 正在登记第几种调料
-let readingNumber = 0;       // 第几次识别，用来丢掉过时的结果
+let reading = null;          // 当前照片的 AbortController，从选图一直管到填表
+let revision = 0;            // 防止保存后的刷新覆盖后来选的照片或手填内容
 let stream = null;           // 正在用的摄像头
 let phoneSeen = null;        // 手机传来的照片已经拿到第几张。null 表示没在接收
 let hasVision = false;       // 电脑上有没有视觉模型
 const MAX_SIDE = 2000;       // 照片的长边最多多少像素，太大了识别慢
 
-async function load() {
-  seasonings = await getJson("/api/seasonings") ?? [];
+async function load(savedAt = revision) {
+  const data = await getJson("/api/seasonings");
+  if (!data) return;
+  seasonings = data;
   $("tabs").replaceChildren(...seasonings.map((s, i) => {
     const button = makeButton(s.name + (s.label_confirmed ? " √" : ""), () => open(i));
+    button.setAttribute("aria-pressed", i === current);
     button.prepend(makePicture(s.name));
     return button;
   }));
-  if (seasonings.length) open(current);
+  if (!seasonings.length || savedAt !== revision) return false;
+  open(current);
+  return true;
 }
 
 function open(i) {
@@ -32,16 +38,26 @@ function open(i) {
   $("measured").checked = s.density_measured;
   $("status").textContent = s.label_confirmed ? "已按标签确认过" : "现在是测试值，还没按实物标签确认";
   clearPhoto();
+  $("openCamera").textContent = "打开摄像头";
   showRows();
 }
 
-function clearPhoto() {
-  readingNumber++;
+function cancelRead() {
+  reading?.abort();
+  reading = null;
   $("save").disabled = false;
+}
+
+function clearPhoto() {
+  revision++;
+  cancelRead();
   $("photo").value = "";
   $("reading").textContent = "选择已有的照片";
-  $("openCamera").textContent = "打开摄像头";
+  if ($("preview").src) URL.revokeObjectURL($("preview").src);
+  $("preview").removeAttribute("src");
   $("preview").hidden = $("found").hidden = true;
+  $("found").replaceChildren();
+  $("found").classList.remove("is-warn", "is-inferred");
   $("photoHint").hidden = false;
 }
 
@@ -102,10 +118,9 @@ function closeCamera() {
 function shoot() {
   const video = $("video");
   if (!video.videoWidth) return;               // 画面还没出来
-  const canvas = draw(video, video.videoWidth, video.videoHeight);
+  read(() => draw(video, video.videoWidth, video.videoHeight), "拍照没有成功，请重新拍一次");
   closeCamera();
   $("openCamera").textContent = "重新拍";
-  read(canvas);
 }
 
 // ---------- 用手机拍 ----------
@@ -114,6 +129,8 @@ function shoot() {
 
 let phoneTimer = null;       // 正在接收手机的照片时，每秒问一次的计时器
 let phoneOpened = 0;         // 手机打开拍照页的次数，变多了就说明手机连上了
+let checkingPhone = false;   // 上一次状态查询没回来时不重复查询
+let downloading = null;      // 停止接收时可以中断还没拿到的手机照片
 
 async function usePhone() {
   let result;
@@ -151,6 +168,7 @@ function stopPhone() {
   if (phoneTimer === null) return;
   clearInterval(phoneTimer);
   phoneTimer = phoneSeen = null;
+  if (downloading && downloading === reading?.signal) clearPhoto();
   $("phoneLine").hidden = $("phoneBox").hidden = true;
   fetch("/api/phone/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
     .catch(() => {});
@@ -168,13 +186,19 @@ function showQr(choices, i) {
 }
 
 async function checkPhone() {
+  if (checkingPhone) return;
+  checkingPhone = true;
+  const timer = phoneTimer;
+  const before = revision;
   let status;
   try {
     status = await (await fetch("/api/phone/status")).json();
   } catch {
     return;                                    // 程序关了也不每秒弹提示
+  } finally {
+    checkingPhone = false;
   }
-  if (phoneTimer === null) return;             // 等回答的时候点了“停止接收”
+  if (phoneTimer === null || phoneTimer !== timer) return;
   if (!status.running) {                       // 拍照页已经关了，例如程序重启过
     stopPhone();
     return;
@@ -185,18 +209,26 @@ async function checkPhone() {
   }
   if (status.number <= phoneSeen) return;
   phoneSeen = status.number;
-  try {
-    const response = await fetch(`/api/phone/photo/${status.number}`);
-    if (!response.ok) return;                  // 又来了更新的一张，下一秒再拿
-    const picture = await createImageBitmap(await response.blob());
-    if (phoneTimer === null) return;
-    closeCamera();
-    $("phoneBox").hidden = true;
-    $("phoneStatus").textContent = new Date().toLocaleTimeString("zh-CN") + " 收到手机的照片";
-    read(draw(picture, picture.width, picture.height));
-  } catch {
-    fill({ sodium_mg: null, warning: "手机传来的照片打不开，请再拍一次" });
-  }
+  if (before !== revision) return;            // 查询期间已经切换调料、换图或手填
+  closeCamera();
+  $("phoneBox").hidden = true;
+  $("phoneStatus").textContent = new Date().toLocaleTimeString("zh-CN") + " 收到手机的照片";
+  return read(async signal => {
+    downloading = signal;
+    try {
+      const response = await fetch(`/api/phone/photo/${status.number}`, { signal });
+      if (response.status === 404 && !signal.aborted) {
+        // 手机已上传了下一张，直接取新图，不闪一下“打不开”的提示。
+        clearPhoto();
+        checkPhone();
+        return;
+      }
+      if (!response.ok) throw new Error("照片不可用");
+      return await photoCanvas(await response.blob(), signal);
+    } finally {
+      if (downloading === signal) downloading = null;
+    }
+  }, "手机传来的照片打不开，请再拍一次");
 }
 
 // ---------- 识别 ----------
@@ -211,41 +243,76 @@ function draw(picture, width, height) {
   return canvas;
 }
 
-async function readPhoto() {
+async function photoCanvas(file, signal) {
+  const picture = await createImageBitmap(file);
+  try {
+    if (!signal.aborted) return draw(picture, picture.width, picture.height);
+  } finally {
+    picture.close();
+  }
+}
+
+function readPhoto() {
   const file = $("photo").files[0];
   if (!file) return;
   stopPhone();
-  try {
-    const picture = await createImageBitmap(file);
-    read(draw(picture, picture.width, picture.height));
-  } catch {
-    fill({ sodium_mg: null, warning: "这张图片打不开，请用 JPG 或 PNG 格式" });
-  }
-  $("photo").value = "";                       // 这样再选同一张照片也会重新识别
+  return read(signal => photoCanvas(file, signal), "这张图片打不开，请用 JPG 或 PNG 格式");
 }
 
-async function read(canvas) {
-  const file = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.92));
-  const number = ++readingNumber;
-  $("preview").src = URL.createObjectURL(file);
-  $("preview").hidden = false;
-  $("photoHint").hidden = $("found").hidden = true;
+// 三种来源都在拿到新照片时立即清空上次的识别结果，保留调料名称和实测密度。
+async function read(getCanvas, problem) {
+  clearPhoto();
+  hideMessage();
+  reading = new AbortController();
+  const { signal } = reading;
+  $("sodium").value = $("unit").value = $("serving").value = "";
+  $("servingUnit").value = "g";
+  $("status").textContent = "";
+  showRows();
+  $("photoHint").hidden = true;
   $("reading").textContent = "正在识别……";
   $("save").disabled = true;
 
-  const form = new FormData();
-  form.append("photo", file, "photo.jpg");
   let result;
   try {
-    const response = await fetch("/api/label", { method: "POST", body: form });
-    result = await response.json();
+    const canvas = await getCanvas(signal);
+    if (signal.aborted) return;
+    const file = await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.92));
+    if (signal.aborted) return;
+    if (!file) throw new Error("生成照片失败");
+    $("preview").src = URL.createObjectURL(file);
+    $("preview").hidden = false;
+    problem = "识别没有成功，请手动输入";
+    result = await recognize(file, signal);
   } catch {
-    result = { sodium_mg: null, warning: "识别没有成功，请手动输入" };
+    result = { sodium_mg: null, warning: problem };
   }
-  if (number !== readingNumber) return;       // 已经换了调料、换了照片，或者改成手动填写了
+  if (signal.aborted) return;
+  reading = null;
   $("save").disabled = false;
   $("reading").textContent = "换一张照片";
   fill(result);
+}
+
+async function recognize(file, signal) {
+  const form = new FormData();
+  form.append("photo", file, "photo.jpg");
+  form.append("async", "1");
+  const response = await fetch("/api/label", { method: "POST", body: form, signal });
+  const result = await response.json();
+  if (response.status !== 202) return result;
+  const url = "/api/label/" + result.job;
+  try {
+    // 上一次查询返回后再查，始终只有一个查询在途。
+    while (!signal.aborted) {
+      await new Promise(done => setTimeout(done, 200));
+      if (signal.aborted) break;
+      const status = await fetch(url, { signal, cache: "no-store" });
+      if (status.status !== 202) return await status.json();
+    }
+  } finally {
+    if (signal.aborted) fetch(url, { method: "DELETE" }).catch(() => {});
+  }
 }
 
 // 在右边框里显示一句提醒，不动已经填好的数字
@@ -261,6 +328,7 @@ function fill(r) {
   const found = $("found");
   found.replaceChildren();
   found.hidden = false;
+  found.classList.toggle("is-inferred", Boolean(r.inferred));
   found.classList.toggle("is-warn", Boolean(r.warning));
   // 没读到的就留空，让人自己填，避免把旧数字当成照片上的
   $("sodium").value = r.sodium_mg ?? "";
@@ -279,7 +347,8 @@ function fill(r) {
     found.append(make("p", "", same ? `包装上写的是：${r.product}` : `⚠ 包装上写的是“${r.product}”，现在登记的是“${name}”，请确认没拿错`));
   }
   const agreed = r.agreed ? "文字识别和视觉模型读到的一样。" : "";
-  found.append(make("p", "", r.warning ? "⚠ " + r.warning : agreed + "请和照片核对一遍，没问题再保存"));
+  const check = r.inferred ? "请对照照片中“钠”这一行核对数字，再保存" : "请和照片核对一遍，没问题再保存";
+  found.append(make("p", "", r.warning ? "⚠ " + r.warning : agreed + check));
 }
 
 $("hidePhone").onclick = () => { $("phoneBox").hidden = true; };
@@ -294,15 +363,16 @@ $("stopPhone").onclick = stopPhone;
 // 识别还没出结果就自己动手填了：不再等识别结果，免得把填好的数字换掉
 for (const id of ["name", "sodium", "unit", "serving", "servingUnit", "density"]) {
   $(id).addEventListener("input", () => {
-    if (!$("save").disabled) return;
-    readingNumber++;
-    $("save").disabled = false;
+    revision++;
+    if (!reading) return;
+    cancelRead();
     $("reading").textContent = "换一张照片";
     note("已改成手动填写，识别结果不会再填进来。请照着瓶子填好，再保存");
   });
 }
 
 $("save").onclick = async () => {
+  const savedAt = revision;
   const serving = $("unit").value === "serving";
   const ml = $("servingUnit").value === "ml";
   const ok = await post("/api/seasonings/save", {
@@ -315,8 +385,7 @@ $("save").onclick = async () => {
     density: $("density").value,
     density_measured: $("measured").checked,
   });
-  if (ok) {
-    await load();
+  if (ok && await load(savedAt)) {
     showMessage("已保存，称重页面会用新的数值计算", true);
   }
 };

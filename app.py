@@ -4,11 +4,13 @@
 import argparse
 import logging
 import os
+import secrets
 import socket
 import sys
 import threading
 import time
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 
 from flask import Flask, jsonify, redirect, render_template, request
 
@@ -298,13 +300,56 @@ def api_label_prepare():
     return jsonify({"ocr": label_reader.start_worker(), "vision": vision_reader.prepare()})
 
 
+# 换图时，上一张可能还在等视觉模型。允许下一张先开始，文字识别仍由同一个进程串行处理。
+label_pool = ThreadPoolExecutor(max_workers=2)
+label_lock = threading.Lock()
+label_jobs = {}     # 只放在内存里，按随机编号领取一次，关掉网页时未领取的结果也有上限
+
+
 @app.post("/api/label")
 def api_label():
     """识别标签照片。只返回结果给人确认，不保存照片，也不直接修改调料。"""
     photo = request.files.get("photo")
     if photo is None:
         return jsonify({"sodium_mg": None, "warning": "没有收到照片"})
-    return jsonify(label_reader.read_label(photo.read()))
+    content = photo.read()
+    if request.form.get("async") != "1":        # 兼容还没刷新的旧网页
+        return jsonify(label_reader.read_label(content))
+    job = secrets.token_urlsafe(16)
+    with label_lock:
+        # 网页被关掉时不会再取结果，清掉过期任务，避免堆积。
+        now = time.monotonic()
+        for key, (created, future) in list(label_jobs.items()):
+            if now - created > 180:
+                future.cancel()
+                del label_jobs[key]
+        if len(label_jobs) >= 8:
+            oldest = next(iter(label_jobs))
+            label_jobs.pop(oldest)[1].cancel()
+        label_jobs[job] = (now, label_pool.submit(label_reader.read_label, content))
+    return jsonify(job=job), 202
+
+
+@app.route("/api/label/<job>", methods=["GET", "DELETE"])
+def api_label_result(job):
+    """取消时丢弃结果，尚未开始识别的照片直接从等待队列跳过。"""
+    with label_lock:
+        task = label_jobs.get(job)
+        if task is None:
+            return jsonify(label_reader.failed("识别已结束，请重新选照片")), 410
+        _, future = task
+        if request.method == "DELETE":
+            del label_jobs[job]
+            future.cancel()
+            return "", 204
+        if not future.done():
+            return jsonify(job=job), 202
+        del label_jobs[job]
+    try:
+        return jsonify(future.result())
+    except Exception:
+        app.logger.exception("标签识别失败")
+        return jsonify(label_reader.failed("识别没有成功，请重拍或手动输入"))
 
 
 # ---------- 用手机拍标签，见 phone.py ----------
