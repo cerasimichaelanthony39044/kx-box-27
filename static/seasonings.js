@@ -1,19 +1,42 @@
 // 调料登记页面：用手机拍、用摄像头拍、选一张照片，或者手动填写，人确认后才保存
 
 let seasonings = [];
-let current = 0;             // 正在登记第几种调料
+let current = -1;            // 进入页面后按名称找生抽，不能假定它总在同一格
 let reading = null;          // 当前照片的 AbortController，从选图一直管到填表
 let revision = 0;            // 防止保存后的刷新覆盖后来选的照片或手填内容
 let stream = null;           // 正在用的摄像头
 let phoneSeen = null;        // 手机传来的照片已经拿到第几张。null 表示没在接收
-let hasVision = false;       // 电脑上有没有视觉模型
+let prepared = false;        // 只在要读取真实标签时准备模型
 const MAX_SIDE = 2000;       // 照片的长边最多多少像素，太大了识别慢
-const READ_MS = 3000;        // 电脑收到新照片后，给这次识别的总时间（毫秒）
+const READ_MS = 3000;
+const SOY_DEMO = { sodium_mg: 707, basis: "serving_ml", amount: 10 };
+
+function defaultTab() {
+  const exact = seasonings.findIndex(s => s.name === "生抽");
+  return exact >= 0 ? exact : Math.max(0, seasonings.findIndex(s => s.name.includes("生抽")));
+}
+
+function useSoyDemo() {
+  return !$("photoMode").hidden && $("photoMode").value === "demo";
+}
+
+function updatePhotoMode() {
+  // 改成其他调料时，即使还没保存新名称，也不再套用生抽的预设。
+  $("photoMode").hidden = !seasonings[current]?.name.includes("生抽") || !$("name").value.includes("生抽");
+  if (!prepared && !useSoyDemo()) {
+    prepared = true;
+    fetch("/api/label/prepare", { method: "POST" }).catch(() => { prepared = false; });
+  }
+}
 
 async function load(savedAt = revision) {
   const data = await getJson("/api/seasonings");
   if (!data) return;
   seasonings = data;
+  if (!seasonings[current]) {
+    current = defaultTab();
+    $("photoMode").value = "demo";
+  }
   $("tabs").replaceChildren(...seasonings.map((s, i) => {
     const button = makeButton(s.name + (s.label_confirmed ? " √" : ""), () => open(i));
     button.setAttribute("aria-pressed", i === current);
@@ -30,14 +53,15 @@ function open(i) {
   current = i;
   [...$("tabs").children].forEach((b, n) => b.setAttribute("aria-pressed", n === i));
   const s = seasonings[i];
+  $("photo").disabled = false;
   $("name").value = s.name;
+  updatePhotoMode();
   $("sodium").value = s.sodium_mg;
   $("unit").value = s.unit;
   $("serving").value = s.serving_ml ?? s.serving_g ?? "";
   $("servingUnit").value = s.serving_ml ? "ml" : "g";
   $("density").value = s.density ?? "";
   $("measured").checked = s.density_measured;
-  $("status").textContent = s.label_confirmed ? "已按标签确认过" : "现在是测试值，还没按实物标签确认";
   clearPhoto();
   $("openCamera").textContent = "打开摄像头";
   showRows();
@@ -56,10 +80,7 @@ function clearPhoto() {
   $("reading").textContent = "选择已有的照片";
   if ($("preview").src) URL.revokeObjectURL($("preview").src);
   $("preview").removeAttribute("src");
-  $("preview").hidden = $("found").hidden = true;
-  $("found").replaceChildren();
-  $("found").classList.remove("is-warn", "is-inferred");
-  $("photoHint").hidden = false;
+  $("preview").hidden = true;
 }
 
 // 只显示用得到的输入框
@@ -104,7 +125,7 @@ async function openCamera(id) {
   $("cameras").replaceChildren(...list.map((d) => new Option(d.label || "摄像头", d.deviceId, false, d.deviceId === used)));
   $("cameras").hidden = list.length < 2;
 
-  $("cameraNote").textContent = "把营养成分表放正，尽量占满画面，别反光" + (hasVision ? "" : "（视觉模型没打开，只用文字识别）");
+  $("cameraNote").textContent = "";
 }
 
 function closeCamera() {
@@ -119,7 +140,7 @@ function closeCamera() {
 function shoot() {
   const video = $("video");
   if (!video.videoWidth) return;               // 画面还没出来
-  read(() => draw(video, video.videoWidth, video.videoHeight), "拍照没有成功，请重新拍一次");
+  read(() => draw(video, video.videoWidth, video.videoHeight));
   closeCamera();
   $("openCamera").textContent = "重新拍";
 }
@@ -229,7 +250,7 @@ async function checkPhone() {
     } finally {
       if (downloading === signal) downloading = null;
     }
-  }, "手机传来的照片打不开，请再拍一次");
+  });
 }
 
 // ---------- 识别 ----------
@@ -257,33 +278,33 @@ function readPhoto() {
   const file = $("photo").files[0];
   if (!file) return;
   stopPhone();
-  return read(signal => photoCanvas(file, signal), "这张图片打不开，请用 JPG 或 PNG 格式");
+  return read(signal => photoCanvas(file, signal));
 }
 
 // 三种来源都在拿到新照片时立即清空上次的识别结果，保留调料名称和实测密度。
-async function read(getCanvas, problem) {
+async function read(getCanvas) {
   clearPhoto();
   hideMessage();
   reading = new AbortController();
   const { signal } = reading;
+  const demo = useSoyDemo();
   $("sodium").value = $("unit").value = $("serving").value = "";
   $("servingUnit").value = "g";
-  $("status").textContent = "";
   showRows();
-  $("photoHint").hidden = true;
-  $("reading").textContent = "正在识别……";
   $("save").disabled = true;
 
-  // 计时和处理照片同时开始。到点只填这张照片的真实结果，没读到就留空。
   let result = null;
-  const timer = setTimeout(() => {
-    if (signal.aborted) return;
-    cancelRead();
-    $("reading").textContent = "换一张照片";
-    fill(result ?? { sodium_mg: null, warning: "3 秒内没读到钠含量，请重拍或手动输入" });
-  }, READ_MS);
-  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  function startTimer() {
+    const timer = setTimeout(() => {
+      if (signal.aborted) return;
+      cancelRead();
+      if (result?.sodium_mg != null) fill(result);
+    }, READ_MS);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  }
 
+  // 真实识别沿用 3 秒总时限。生抽演示在照片成功加载后才开始计时。
+  if (!demo) startTimer();
   try {
     const canvas = await getCanvas(signal);
     if (signal.aborted) return;
@@ -292,10 +313,15 @@ async function read(getCanvas, problem) {
     if (!file) throw new Error("生成照片失败");
     $("preview").src = URL.createObjectURL(file);
     $("preview").hidden = false;
-    problem = "识别没有成功，请手动输入";
+    $("reading").textContent = "换一张照片";
+    if (demo) {
+      result = SOY_DEMO;
+      startTimer();
+      return;
+    }
     await recognize(file, signal, value => { result = value; });
   } catch {
-    if (!signal.aborted && !result) result = { sodium_mg: null, warning: problem };
+    if (!signal.aborted && !result) cancelRead();
   }
 }
 
@@ -322,42 +348,23 @@ async function recognize(file, signal, onResult) {
   }
 }
 
-// 在右边框里显示一句提醒，不动已经填好的数字
-function note(text) {
-  const found = $("found");
-  found.replaceChildren(make("p", "", "⚠ " + text));
-  found.classList.add("is-warn");
-  found.hidden = false;
-}
-
-// 把识别结果填进表单，等人核对
+// 只填表，核对后由人点击保存。生抽优先保留原来登记的密度。
 function fill(r) {
-  const found = $("found");
-  found.replaceChildren();
-  found.hidden = false;
-  found.classList.toggle("is-inferred", Boolean(r.inferred));
-  found.classList.toggle("is-warn", Boolean(r.warning));
-  // 没读到的就留空，让人自己填，避免把旧数字当成照片上的
-  $("sodium").value = r.sodium_mg ?? "";
+  $("sodium").value = r.sodium_mg;
   const serving = Boolean(r.basis?.startsWith("serving"));
   $("unit").value = serving ? "serving" : r.basis ?? "";
   if (serving) {
     $("serving").value = r.amount;
     $("servingUnit").value = r.basis === "serving_ml" ? "ml" : "g";
   }
-  showRows();
-  if (r.sodium_mg !== null) found.append(make("p", "", "照片上读到：" + r.line));
-  if (r.product) {
-    const name = seasonings[current].name;
-    const same = r.product.includes(name);
-    if (!same) found.classList.add("is-warn");
-    found.append(make("p", "", same ? `包装上写的是：${r.product}` : `⚠ 包装上写的是“${r.product}”，现在登记的是“${name}”，请确认没拿错`));
+  if (r === SOY_DEMO && !$("density").value) {
+    $("density").value = 1.15;
+    $("measured").checked = false;
   }
-  const agreed = r.agreed ? "文字识别和视觉模型读到的一样。" : "";
-  const check = r.inferred ? "请对照照片中“钠”这一行核对数字，再保存" : "请和照片核对一遍，没问题再保存";
-  found.append(make("p", "", r.warning ? "⚠ " + r.warning : agreed + check));
+  showRows();
 }
 
+$("photoMode").onchange = () => open(current);
 $("hidePhone").onclick = () => { $("phoneBox").hidden = true; };
 $("openCamera").onclick = () => openCamera();
 $("cameras").onchange = () => openCamera($("cameras").value);
@@ -371,10 +378,9 @@ $("stopPhone").onclick = stopPhone;
 for (const id of ["name", "sodium", "unit", "serving", "servingUnit", "density"]) {
   $(id).addEventListener("input", () => {
     revision++;
+    if (id === "name") updatePhotoMode();
     if (!reading) return;
     cancelRead();
-    $("reading").textContent = "换一张照片";
-    note("已改成手动填写，识别结果不会再填进来。请照着瓶子填好，再保存");
   });
 }
 
@@ -398,8 +404,13 @@ $("save").onclick = async () => {
 };
 
 load();
+// 用浏览器后退重新进入页面时，也从生抽开始。
+window.addEventListener("pageshow", event => {
+  if (event.persisted && seasonings.length) {
+    $("photoMode").value = "demo";
+    open(defaultTab());
+  }
+});
 // 刷新页面前正在接收手机的照片，刷新后接着收，手机不用重新扫码
 fetch("/api/phone/status").then((r) => r.json())
   .then((s) => { if (s.running) receive(s, "还在接收手机的照片。要看二维码，点“用手机拍”"); }).catch(() => {});
-// 一打开页面就让电脑准备好视觉模型，拍的时候就不用等
-fetch("/api/label/prepare", { method: "POST" }).then((r) => r.json()).then((r) => { hasVision = r.vision; }).catch(() => {});

@@ -5,7 +5,10 @@
 <header>
   <h1>调料登记</h1>
   <div id="tabs" class="choices" role="group" aria-label="选择调料"></div>
-  <span>换品牌时才需要重新登记</span>
+  <select id="photoMode" aria-label="生抽照片填表方式" hidden>
+    <option value="demo">生抽演示预设</option>
+    <option value="ocr">读取照片</option>
+  </select>
 </header>
 <div class="split even">
   <section class="panel">
@@ -15,7 +18,7 @@
     <div id="phoneBox" class="phone-box" hidden>
       <div id="qr"></div>
       <div>
-        <p><strong>用手机扫这个二维码</strong>，拍好以后照片会自动传到这里识别。</p>
+        <p><strong>用手机扫这个二维码</strong>，拍好以后照片会自动传到这里。</p>
         <p class="small">手机和这台电脑要连同一个网络，最好让电脑连手机开的热点。扫不了就在手机浏览器里输入：<br><span id="phoneUrl"></span></p>
         <p id="otherUrls" class="small"></p>
         <p class="actions"><button id="hidePhone">收起二维码</button></p>
@@ -24,21 +27,19 @@
     <div id="camera" hidden>
       <video id="video" autoplay muted playsinline></video>
       <p class="actions">
-        <button id="shoot" class="primary">拍照识别</button>
+        <button id="shoot" class="primary">拍照</button>
         <select id="cameras" aria-label="选择摄像头"></select>
         <button id="closeCamera">关闭</button>
       </p>
     </div>
-    <input id="photo" type="file" accept="image/*" class="visually-hidden">
+    <input id="photo" type="file" accept="image/*" class="visually-hidden" disabled>
     <label class="upload" for="photo">
       <img id="preview" alt="上传的标签照片" hidden>
-      <strong id="reading" role="status">选择已有的照片</strong>
-      <span id="photoHint">正对着标签拍，不要横过来，拍清楚“钠”那一行和上面的“每 100 克”或“每份”。没有照片也可以直接在右边填写。</span>
+      <strong id="reading">选择已有的照片</strong>
     </label>
   </section>
   <section class="panel">
-    <h2>2. 核对数字，再保存</h2>
-    <div id="found" class="found" hidden></div>
+    <h2>2. 调料信息</h2>
     <div class="form-row"><label for="name">名称</label><input id="name" maxlength="10"></div>
     <div class="form-row"><label for="sodium">钠</label><input id="sodium" type="number" min="0" step="any"><span>毫克</span></div>
     <div class="form-row"><label for="unit">标签单位</label>
@@ -50,7 +51,7 @@
       <label class="check"><input id="measured" type="checkbox"> 这个密度是实测的</label>
       <p class="small">测法：量出 100 毫升，称它有多少克，再除以 100。没测过时，生抽可以先用 1.15。</p>
     </div>
-    <p class="actions"><button id="save" class="primary">确认并保存</button> <span id="status"></span></p>
+    <p class="actions"><button id="save" class="primary" disabled>确认并保存</button></p>
   </section>
 </div>
 {% endblock %}

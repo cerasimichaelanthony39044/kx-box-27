@@ -272,9 +272,6 @@ p.actions button { padding: 0.3rem 1.2rem; }
 #name, #recipeName { width: 13em; }
 #recipeTotal { font-family: var(--number-font); font-size: 1.8rem; color: var(--blue); }
 .check { display: block; margin: 0.4rem 0 0.2rem; }
-.found { padding: 0.5rem 0.8rem; border: 2px solid var(--good-line); border-radius: 0.5rem; background: var(--good-bg); }
-.found.is-inferred:not(.is-warn) { padding-inline: 0; border: 0; background: transparent; }
-.found.is-warn { border-color: var(--warn-line); background: var(--warn-bg); }
 
 /* ---------- 三个工位：硬件监测、数据库、整机测试 ---------- */
 .big-number { font-family: var(--number-font); font-size: 1.5em; color: var(--blue); }
@@ -329,7 +326,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .upload:hover { background: #dfe9f7; }
 .upload strong { padding: 0.4rem 1.6rem; border-radius: 0.5rem; background: var(--blue); color: #fff; }
 #preview { max-width: 100%; max-height: 50vh; object-fit: contain; border-radius: 0.4rem; }
-#photoHint { max-width: 24em; }
+#photoMode { margin-left: auto; color: var(--blue-dark); font-weight: bold; }
 #camera { display: flex; flex-direction: column; gap: 0.6rem; }
 #camera[hidden], .upload[hidden] { display: none; }
 .phone-box { display: flex; align-items: center; gap: 1rem; padding: 0.8rem; border: 2px solid var(--blue); border-radius: 0.8rem; }

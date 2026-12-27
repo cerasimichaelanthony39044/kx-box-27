@@ -113,6 +113,14 @@ class TestSeasonings(TempData):
         self.assertAlmostEqual(calc_sodium(100, by_serving), calc_sodium(100, by_100))
         self.assertAlmostEqual(calc_sodium(100, by_100), 5217, delta=1)
 
+    def test_soy_demo_serving_ml(self):
+        recorder = Recorder(self.seasonings, [None] * 5, self.book)
+        form = {**self.FORM, "unit": "serving", "sodium_mg": "707", "serving_ml": "10", "serving_g": None}
+        self.assertEqual(recorder.save_seasoning(2, form), [])
+        soy = seasonings.load()[2]
+        self.assertEqual((soy["unit"], soy["serving_ml"], soy["serving_g"]), ("serving", 10, None))
+        self.assertAlmostEqual(calc_sodium(11.5, soy), 707)
+
     def test_save(self):
         recorder = Recorder(self.seasonings, [None] * 5, self.book)
         form = {"name": "味精", "sodium_mg": 12000, "unit": "100g"}

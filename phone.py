@@ -185,4 +185,4 @@ def receive(code):
     with lock:
         latest["number"] += 1
         latest["photo"] = content
-    return {"ok": True, "text": "电脑已经收到照片，识别结果看电脑屏幕"}
+    return {"ok": True, "text": "电脑已收到照片"}
