@@ -2,13 +2,14 @@
 
 let seasonings = [];
 let current = -1;            // 进入页面后按名称找生抽，不能假定它总在同一格
+let blankForm = false;       // 进入页面只选中调料，等填表时再带出名称和密度
 let reading = null;          // 当前照片的 AbortController，从选图一直管到填表
 let revision = 0;            // 防止保存后的刷新覆盖后来选的照片或手填内容
 let stream = null;           // 正在用的摄像头
 let phoneSeen = null;        // 手机传来的照片已经拿到第几张。null 表示没在接收
 let prepared = false;        // 只在要读取真实标签时准备模型
 const MAX_SIDE = 2000;       // 照片的长边最多多少像素，太大了识别慢
-const READ_MS = 3000;
+const READ_MS = 5000;
 const SOY_DEMO = { sodium_mg: 707, basis: "serving_ml", amount: 10 };
 
 function defaultTab() {
@@ -17,13 +18,14 @@ function defaultTab() {
 }
 
 function useSoyDemo() {
-  return !$("photoMode").hidden && $("photoMode").value === "demo";
+  // 改成其他调料时，即使还没保存新名称，也不再套用生抽的预设。
+  return seasonings[current]?.name.includes("生抽") && (blankForm || $("name").value.includes("生抽"));
 }
 
-function updatePhotoMode() {
-  // 改成其他调料时，即使还没保存新名称，也不再套用生抽的预设。
-  $("photoMode").hidden = !seasonings[current]?.name.includes("生抽") || !$("name").value.includes("生抽");
-  if (!prepared && !useSoyDemo()) {
+function updatePhotoTitle() {
+  const demo = useSoyDemo();
+  $("photoTitle").textContent = demo ? "1. 生抽标签（预设数据）" : "1. 拍下营养成分表";
+  if (!prepared && !demo) {
     prepared = true;
     fetch("/api/label/prepare", { method: "POST" }).catch(() => { prepared = false; });
   }
@@ -33,10 +35,8 @@ async function load(savedAt = revision) {
   const data = await getJson("/api/seasonings");
   if (!data) return;
   seasonings = data;
-  if (!seasonings[current]) {
-    current = defaultTab();
-    $("photoMode").value = "demo";
-  }
+  const entering = !seasonings[current];
+  if (entering) current = defaultTab();
   $("tabs").replaceChildren(...seasonings.map((s, i) => {
     const button = makeButton(s.name + (s.label_confirmed ? " √" : ""), () => open(i));
     button.setAttribute("aria-pressed", i === current);
@@ -44,25 +44,36 @@ async function load(savedAt = revision) {
     return button;
   }));
   if (!seasonings.length || savedAt !== revision) return false;
-  open(current);
+  open(current, entering);
   return true;
 }
 
-function open(i) {
+function setDetails(s) {
+  $("name").value = s.name ?? "";
+  $("density").value = s.density ?? "";
+  $("measured").checked = Boolean(s.density_measured);
+}
+
+function open(i, blank = false) {
   closeCamera();
   current = i;
+  blankForm = blank;
   [...$("tabs").children].forEach((b, n) => b.setAttribute("aria-pressed", n === i));
   const s = seasonings[i];
   $("photo").disabled = false;
-  $("name").value = s.name;
-  updatePhotoMode();
-  $("sodium").value = s.sodium_mg;
-  $("unit").value = s.unit;
-  $("serving").value = s.serving_ml ?? s.serving_g ?? "";
-  $("servingUnit").value = s.serving_ml ? "ml" : "g";
-  $("density").value = s.density ?? "";
-  $("measured").checked = s.density_measured;
+  setDetails(blank ? {} : s);
+  updatePhotoTitle();
+  if (blank || (useSoyDemo() && s.label_confirmed === false)) {
+    clearLabelFields();
+    if (blank) $("servingUnit").value = "";
+  } else {
+    $("sodium").value = s.sodium_mg;
+    $("unit").value = s.unit;
+    $("serving").value = s.serving_ml ?? s.serving_g ?? "";
+    $("servingUnit").value = s.serving_ml ? "ml" : "g";
+  }
   clearPhoto();
+  if (blank) hideMessage();
   $("openCamera").textContent = "打开摄像头";
   showRows();
 }
@@ -86,6 +97,7 @@ function clearPhoto() {
 // 只显示用得到的输入框
 function showRows() {
   const serving = $("unit").value === "serving";
+  if (serving && !$("servingUnit").value) $("servingUnit").value = "g";
   $("servingRow").hidden = !serving;
   $("densityRows").hidden = !($("unit").value === "100ml" || (serving && $("servingUnit").value === "ml"));
 }
@@ -281,6 +293,18 @@ function readPhoto() {
   return read(signal => photoCanvas(file, signal));
 }
 
+function clearLabelFields() {
+  $("sodium").value = $("unit").value = $("serving").value = "";
+  $("servingUnit").value = "g";
+}
+
+// 首次自动填表或手填时才读取所选调料的信息，手动输入的新名称不覆盖。
+function beginFilling(field) {
+  if (!blankForm) return;
+  blankForm = false;
+  if (field !== "name" && field !== "density") setDetails(seasonings[current]);
+}
+
 // 三种来源都在拿到新照片时立即清空上次的识别结果，保留调料名称和实测密度。
 async function read(getCanvas) {
   clearPhoto();
@@ -288,8 +312,7 @@ async function read(getCanvas) {
   reading = new AbortController();
   const { signal } = reading;
   const demo = useSoyDemo();
-  $("sodium").value = $("unit").value = $("serving").value = "";
-  $("servingUnit").value = "g";
+  clearLabelFields();
   showRows();
   $("save").disabled = true;
 
@@ -303,7 +326,7 @@ async function read(getCanvas) {
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   }
 
-  // 真实识别沿用 3 秒总时限。生抽演示在照片成功加载后才开始计时。
+  // 真实识别从选图起限时 5 秒。生抽演示在照片成功加载后才开始计时。
   if (!demo) startTimer();
   try {
     const canvas = await getCanvas(signal);
@@ -350,6 +373,7 @@ async function recognize(file, signal, onResult) {
 
 // 只填表，核对后由人点击保存。生抽优先保留原来登记的密度。
 function fill(r) {
+  beginFilling();
   $("sodium").value = r.sodium_mg;
   const serving = Boolean(r.basis?.startsWith("serving"));
   $("unit").value = serving ? "serving" : r.basis ?? "";
@@ -364,7 +388,6 @@ function fill(r) {
   showRows();
 }
 
-$("photoMode").onchange = () => open(current);
 $("hidePhone").onclick = () => { $("phoneBox").hidden = true; };
 $("openCamera").onclick = () => openCamera();
 $("cameras").onchange = () => openCamera($("cameras").value);
@@ -378,7 +401,8 @@ $("stopPhone").onclick = stopPhone;
 for (const id of ["name", "sodium", "unit", "serving", "servingUnit", "density"]) {
   $(id).addEventListener("input", () => {
     revision++;
-    if (id === "name") updatePhotoMode();
+    beginFilling(id);
+    if (id === "name") updatePhotoTitle();
     if (!reading) return;
     cancelRead();
   });
@@ -407,8 +431,7 @@ load();
 // 用浏览器后退重新进入页面时，也从生抽开始。
 window.addEventListener("pageshow", event => {
   if (event.persisted && seasonings.length) {
-    $("photoMode").value = "demo";
-    open(defaultTab());
+    open(defaultTab(), true);
   }
 });
 // 刷新页面前正在接收手机的照片，刷新后接着收，手机不用重新扫码

@@ -39,8 +39,8 @@ async function page(route = () => undefined) {
   const seasonings = [
     { channel: 0, name: "盐", unit: "100g", sodium_mg: 39000 },
     { channel: 1, name: "鸡精", unit: "100g", sodium_mg: 19000 },
-    { channel: 2, name: "生抽", unit: "100ml", sodium_mg: 6000, density: 1.15, density_measured: true },
-    { channel: 3, name: "蚝油", unit: "100g", sodium_mg: 4000 },
+    { channel: 2, name: "生抽", unit: "100ml", sodium_mg: 6000, density: 1.15, density_measured: true, label_confirmed: true },
+    { channel: 3, name: "蚝油", unit: "100ml", sodium_mg: 4000, density: 1.25, density_measured: true },
   ];
   async function fetch(url, options = {}) {
     if (url !== "/api/label") return route(url, options) ?? response(url === "/api/seasonings" ? seasonings : {});
@@ -51,7 +51,7 @@ async function page(route = () => undefined) {
     const result = await photo.reply.promise;
     return response(result, result.job ? 202 : 200);
   }
-  // 使用可控的时钟，区分 100 毫秒轮询、手机查询和每张照片独立的 3 秒计时。
+  // 使用可控的时钟，区分 100 毫秒轮询、手机查询和每张照片独立的 5 秒计时。
   let now = 0;
   const timers = new Map();
   const cancel = fn => timers.delete(fn);
@@ -94,16 +94,12 @@ async function page(route = () => undefined) {
     elements.photo.onchange();
     return photo;
   }
-  function changeMode(mode) {
-    elements.photoMode.value = mode;
-    elements.photoMode.onchange();
-  }
-  return { select, picture, advance, changeMode, window, el: elements };
+  return { select, picture, advance, window, el: elements };
 }
 
 async function ocrPage(route) {
   const p = await page(route);
-  p.changeMode("ocr");
+  p.el.tabs.children[3].onclick();   // 选蚝油，走真实识别
   return p;
 }
 
@@ -113,21 +109,68 @@ function fields(el) {
   return [el.sodium.value, el.unit.value, el.serving.value, el.servingUnit.value];
 }
 
-test("进入和后退都按名称选中生抽，传图前不改已存数据", async () => {
-  const { el, window, advance, changeMode } = await page();
+function assertBlankForm(el) {
+  assert.deepEqual(fields(el), ["", "", "", ""]);
+  assert.equal(el.name.value, "");
+  assert.equal(el.density.value, "");
+  assert.equal(el.measured.checked, false);
+  assert.ok(el.densityRows.hidden && el.servingRow.hidden && el.preview.hidden);
+}
+
+test("进入和后退都选中生抽，右侧全空，主动点调料可查看原有记录", async () => {
+  const { el, window, advance } = await page();
   await advance(5000);
-  assert.equal(el.name.value, "生抽");
   assert.equal(el.tabs.children[2]["aria-pressed"], true);
+  assertBlankForm(el);
+  el.tabs.children[2].onclick();
+  assert.equal(el.name.value, "生抽");
   assert.deepEqual(fields(el), ["6000", "100ml", "", "g"]);
-  changeMode("ocr");
+  assert.ok(el.density.value === "1.15" && el.measured.checked);
   el.tabs.children[0].onclick();
   window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
-  assert.equal(el.name.value, "生抽");
-  assert.equal(el.photoMode.value, "demo");
-  assert.equal(el.photoMode.hidden, false);
+  assert.equal(el.tabs.children[2]["aria-pressed"], true);
+  assertBlankForm(el);
+  assert.match(el.photoTitle.textContent, /预设/);
+  assert.equal(el.photoMode, undefined);
+  assert.doesNotMatch(readFileSync(join(__dirname, "../templates/seasonings.html"), "utf8"), /photoMode|读取照片/);
 });
 
-test("生抽演示从图片就绪计时，满 3 秒才填每份 10 毫升、钠 707 毫克，只在确认时保存", async () => {
+test("未登记的生抽不预填出厂测试值，等待照片时可手填", async () => {
+  const { el, advance } = await page(url => {
+    if (url === "/api/seasonings") return response([{ name: "生抽", unit: "100ml", sodium_mg: 6000, label_confirmed: false }]);
+  });
+  await advance(6000);
+  assertBlankForm(el);
+  assert.ok(!el.sodium.disabled && !el.save.disabled);
+  el.unit.value = "serving";
+  el.unit.dispatchEvent(new Event("input"));
+  el.unit.onchange();
+  assert.equal(el.name.value, "生抽");
+  assert.equal(el.servingUnit.value, "g");
+  assert.ok(!el.servingRow.hidden);
+});
+
+test("重新进入会取消未完成的填表，下次拍照仍能保留实际测得的密度", async () => {
+  const { el, window, select, advance } = await page(url => {
+    if (url === "/api/seasonings") return response([{ name: "生抽", unit: "serving", serving_ml: 15,
+      sodium_mg: 888, density: 1.18, density_measured: true, label_confirmed: true }]);
+  });
+  assertBlankForm(el);
+  select("old");
+  await advance(4500);
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  await advance(500);
+  assertBlankForm(el);
+  select("new");
+  await advance(4999);
+  assert.equal(el.name.value, "");
+  assert.equal(el.density.value, "");
+  await advance(1);
+  assert.deepEqual(fields(el), ["707", "serving", "10", "ml"]);
+  assert.deepEqual([el.name.value, el.density.value, el.measured.checked], ["生抽", "1.18", true]);
+});
+
+test("生抽演示从图片就绪计时，满 5 秒才填每份 10 毫升、钠 707 毫克，只在确认时保存", async () => {
   let saved;
   const { el, select, advance } = await page((url, options) => {
     if (url === "/api/seasonings/save") {
@@ -139,7 +182,7 @@ test("生抽演示从图片就绪计时，满 3 秒才填每份 10 毫升、钠 
   await advance(4000);
   assert.deepEqual(fields(el), ["", "", "", "g"]);
   a.decode.resolve();
-  await advance(2999);
+  await advance(4999);
   assert.ok(!a.sent && !el.preview.hidden && el.save.disabled);
   assert.equal(el.sodium.value, "");
   await advance(1);
@@ -151,15 +194,16 @@ test("生抽演示从图片就绪计时，满 3 秒才填每份 10 毫升、钠 
     serving_g: null, serving_ml: "10", density: "1.15", density_measured: true });
 });
 
-test("演示换图清空旧值并重新计时，手填、切换模式或调料都取消旧任务", async () => {
-  const { select, el, advance, changeMode } = await page();
+test("演示换图清空旧值并重新计时，手填或切换调料都取消旧任务", async () => {
+  const { select, el, advance } = await page();
   select("A");
-  await advance(3000);
+  await advance(5000);
+  assert.equal(el.sodium.value, "707");
   select("B");
   assert.deepEqual(fields(el), ["", "", "", "g"]);
-  await advance(2800);
+  await advance(4800);
   select("C");
-  await advance(2999);
+  await advance(4999);
   assert.ok(el.save.disabled && el.sodium.value === "");
   el.sodium.value = "369";
   el.sodium.dispatchEvent(new Event("input"));
@@ -167,17 +211,13 @@ test("演示换图清空旧值并重新计时，手填、切换模式或调料�
   assert.equal(el.sodium.value, "369");
   select("D");
   await advance(100);
-  changeMode("ocr");
-  await advance(3000);
-  assert.equal(el.sodium.value, "6000");
-  changeMode("demo");
-  select("E");
-  await advance(100);
   el.tabs.children[0].onclick();
-  assert.ok(el.photoMode.hidden);
+  assert.doesNotMatch(el.photoTitle.textContent, /预设/);
+  await advance(5000);
+  assert.equal(el.sodium.value, "39000");
   const salt = select("salt");
   salt.reply.resolve({ sodium_mg: 39300, basis: "100g" });
-  await advance(3000);
+  await advance(5000);
   assert.ok(salt.sent);
   assert.deepEqual(fields(el), ["39300", "100g", "", "g"]);
 });
@@ -191,14 +231,14 @@ test("手机传图和摄像头拍照走同一个生抽预设，沿用密度，�
   });
   const phone = picture("phone-demo");
   number++;
-  await advance(3999);
+  await advance(5999);
   assert.ok(!phone.sent && el.save.disabled && !el.sodium.value);
   await advance(1);
   assert.deepEqual(fields(el), ["707", "serving", "10", "ml"]);
   assert.ok(el.density.value === "1.15" && !el.measured.checked);
   el.video = Object.assign(picture("camera-demo"), { videoWidth: 1280, videoHeight: 720 });
   el.shoot.onclick();
-  await advance(2999);
+  await advance(4999);
   assert.ok(!el.video.sent && el.save.disabled && !el.sodium.value);
   await advance(1);
   assert.deepEqual(fields(el), ["707", "serving", "10", "ml"]);
@@ -212,10 +252,10 @@ test("没有生抽或把生抽改名为其他调料时，取照片里的数据",
   renamed.el.name.value = "老抽";
   renamed.el.name.dispatchEvent(new Event("input"));
   for (const { el, select, advance } of [noSoy, renamed]) {
-    assert.ok(el.photoMode.hidden);
+    assert.doesNotMatch(el.photoTitle.textContent, /预设/);
     const photo = select("label");
     photo.reply.resolve({ sodium_mg: 3721, basis: "100g" });
-    await advance(3000);
+    await advance(5000);
     assert.ok(photo.sent);
     assert.deepEqual(fields(el), ["3721", "100g", "", "g"]);
   }
@@ -232,16 +272,16 @@ test("损坏的图片不能触发演示填表", async () => {
 test("选新照片立即清空上次的数字，保留名称和实测密度，识别全程没有提示", async () => {
   const { select, advance, el } = await ocrPage();
   select("A").reply.resolve({ ...result(700), warning: "上次的警告" });
-  await advance(3000);
+  await advance(5000);
   assert.equal(el.sodium.value, "700");
   assert.equal(el.found, undefined);
   const b = select("B", "decode");
   assert.deepEqual([el.sodium.value, el.unit.value, el.serving.value], ["", "", ""]);
   assert.ok(el.preview.hidden && el.save.disabled);
-  assert.deepEqual([el.name.value, el.density.value, el.measured.checked], ["生抽", "1.15", true]);
+  assert.deepEqual([el.name.value, el.density.value, el.measured.checked], ["蚝油", "1.25", true]);
   b.decode.resolve();
   b.reply.resolve({ ...result(800), inferred: true });
-  await advance(3000);
+  await advance(5000);
   assert.equal(el.sodium.value, "800");
   assert.ok(!el.save.disabled && !el.found && el.message.hidden);
 });
@@ -253,7 +293,7 @@ for (const stage of ["decode", "encode", "reply", "error"]) {
     await tick();
     if (stage === "reply" || stage === "error") assert.ok(a.sent);
     select("B").reply.resolve(result(800));
-    await advance(3000);
+    await advance(5000);
     assert.equal(el.sodium.value, "800");
     const preview = el.preview.src;
     a.decode.resolve();
@@ -278,7 +318,7 @@ test("新照片还在解码时旧结果不能填回，新照片损坏也不能�
   assert.ok(el.save.disabled && !el.found);
   assert.equal(el.sodium.value, "");
   b.decode.reject(new Error("图片损坏"));
-  await advance(3000);
+  await advance(5000);
   assert.deepEqual([el.sodium.value, el.unit.value, el.serving.value], ["", "", ""]);
   assert.ok(!el.save.disabled && !el.found && el.message.hidden);
 });
@@ -290,7 +330,7 @@ test("解码中改手填，照片不能覆盖手填值", async () => {
   el.sodium.dispatchEvent(new Event("input"));
   a.decode.resolve();
   a.reply.resolve(result(700));
-  await advance(3100);
+  await advance(5100);
   assert.equal(el.sodium.value, "321");
   assert.equal(el.save.disabled, false);
 });
@@ -302,7 +342,7 @@ test("切换调料后，旧请求不能修改当前调料", async () => {
   assert.ok(a.sent);
   el.tabs.children[0].onclick();
   a.reply.resolve(result(700));
-  await advance(3100);
+  await advance(5100);
   assert.deepEqual([el.name.value, el.sodium.value, el.unit.value], ["盐", "39000", "100g"]);
   assert.ok(!el.found && el.preview.hidden && !el.save.disabled);
 });
@@ -321,7 +361,7 @@ test("异步识别先返回任务，处理中保持空白，结束后才可保�
   await advance(100);
   assert.equal(polls, 1);
   assert.ok(el.save.disabled && el.sodium.value === "");
-  await advance(2899);
+  await advance(4899);
   assert.equal(polls, 2);
   assert.ok(el.save.disabled && el.sodium.value === "" && !el.found);
   await advance(1);
@@ -343,16 +383,16 @@ test("手机照片下载中选本地照片，手机结果晚到不得覆盖本�
   const phone = picture("phone");
   phone.reply.resolve(result(700));
   download.resolve({ ok: true, blob: async () => phone });
-  await advance(3000);
+  await advance(5000);
   assert.ok(el.sodium.value === "800" && !el.save.disabled && !phone.sent);
 });
 
-test("解码、上传和识别都算在 3 秒里，换图从零开始", async () => {
+test("解码、上传和识别都算在 5 秒里，换图从零开始", async () => {
   const { select, el, advance } = await ocrPage();
   select("A").reply.resolve(result(100));
   await advance(2600);
   const b = select("B", "decode");
-  await advance(2300);
+  await advance(4300);
   assert.ok(!el.found && el.save.disabled && !b.sent);
   b.decode.resolve();
   await advance(500);
@@ -364,7 +404,7 @@ test("解码、上传和识别都算在 3 秒里，换图从零开始", async ()
   assert.equal(el.save.disabled, false);
 });
 
-test("3 秒时只用已完成的结果，取消仍在等待的任务", async () => {
+test("5 秒时只用已完成的结果，取消仍在等待的任务", async () => {
   let cancelled = 0;
   const { select, el, advance } = await ocrPage((url, options) => {
     if (url !== "/api/label/abc") return;
@@ -372,7 +412,7 @@ test("3 秒时只用已完成的结果，取消仍在等待的任务", async () 
     return response({ job: "abc", partial: result(642) }, 202);
   });
   select("A").reply.resolve({ job: "abc" });
-  await advance(2999);
+  await advance(4999);
   assert.ok(!el.found && el.save.disabled);
   await advance(1);
   assert.equal(el.sodium.value, "642");
@@ -388,15 +428,15 @@ test("两种结果都及时返回时，只填核对后的数值，不显示识�
       : response({ ...result(707), warning: "请核对" });
   });
   select("A").reply.resolve({ job: "abc" });
-  await advance(3000);
+  await advance(5000);
   assert.equal(el.sodium.value, "707");
   assert.ok(!el.found && el.message.hidden);
 });
 
-test("3 秒超时后留空，迟到的回复不能覆盖手填值", async () => {
+test("5 秒超时后留空，迟到的回复不能覆盖手填值", async () => {
   const { select, el, advance } = await ocrPage();
   const a = select("A");
-  await advance(3000);
+  await advance(5000);
   assert.deepEqual([el.sodium.value, el.unit.value, el.serving.value], ["", "", ""]);
   assert.ok(!el.save.disabled && !el.found && el.message.hidden);
   assert.equal(el.reading.textContent, "换一张照片");
@@ -407,10 +447,10 @@ test("3 秒超时后留空，迟到的回复不能覆盖手填值", async () => 
   assert.equal(el.sodium.value, "321");
 });
 
-test("已收到结果但还没满 3 秒，手填后也不能回填", async () => {
+test("已收到结果但还没满 5 秒，手填后也不能回填", async () => {
   const { select, el, advance } = await ocrPage();
   select("A").reply.resolve(result(700));
-  await advance(2999);
+  await advance(4999);
   el.sodium.value = "512";
   el.sodium.dispatchEvent(new Event("input"));
   await advance(2000);
@@ -418,7 +458,7 @@ test("已收到结果但还没满 3 秒，手填后也不能回填", async () =>
   assert.equal(el.save.disabled, false);
 });
 
-test("打开二维码不计时，从接收手机新照片起满 3 秒才填入", async () => {
+test("打开二维码不计时，从接收手机新照片起满 5 秒才填入", async () => {
   let running = false, number = 0, phone;
   const { picture, el, advance } = await ocrPage(url => {
     if (url === "/api/phone/start") {
@@ -436,7 +476,7 @@ test("打开二维码不计时，从接收手机新照片起满 3 秒才填入",
   number++;
   await advance(1000);
   assert.ok(phone.sent && el.save.disabled && el.sodium.value === "");
-  await advance(2999);
+  await advance(4999);
   assert.equal(el.sodium.value, "");
   await advance(1);
   assert.equal(el.sodium.value, "707");
