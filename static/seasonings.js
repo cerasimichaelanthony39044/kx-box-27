@@ -8,6 +8,7 @@ let stream = null;           // 正在用的摄像头
 let phoneSeen = null;        // 手机传来的照片已经拿到第几张。null 表示没在接收
 let hasVision = false;       // 电脑上有没有视觉模型
 const MAX_SIDE = 2000;       // 照片的长边最多多少像素，太大了识别慢
+const READ_MS = 3000;        // 电脑收到新照片后，给这次识别的总时间（毫秒）
 
 async function load(savedAt = revision) {
   const data = await getJson("/api/seasonings");
@@ -273,7 +274,16 @@ async function read(getCanvas, problem) {
   $("reading").textContent = "正在识别……";
   $("save").disabled = true;
 
-  let result;
+  // 计时和处理照片同时开始。到点只填这张照片的真实结果，没读到就留空。
+  let result = null;
+  const timer = setTimeout(() => {
+    if (signal.aborted) return;
+    cancelRead();
+    $("reading").textContent = "换一张照片";
+    fill(result ?? { sodium_mg: null, warning: "3 秒内没读到钠含量，请重拍或手动输入" });
+  }, READ_MS);
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+
   try {
     const canvas = await getCanvas(signal);
     if (signal.aborted) return;
@@ -283,32 +293,29 @@ async function read(getCanvas, problem) {
     $("preview").src = URL.createObjectURL(file);
     $("preview").hidden = false;
     problem = "识别没有成功，请手动输入";
-    result = await recognize(file, signal);
+    await recognize(file, signal, value => { result = value; });
   } catch {
-    result = { sodium_mg: null, warning: problem };
+    if (!signal.aborted && !result) result = { sodium_mg: null, warning: problem };
   }
-  if (signal.aborted) return;
-  reading = null;
-  $("save").disabled = false;
-  $("reading").textContent = "换一张照片";
-  fill(result);
 }
 
-async function recognize(file, signal) {
+async function recognize(file, signal, onResult) {
   const form = new FormData();
   form.append("photo", file, "photo.jpg");
   form.append("async", "1");
   const response = await fetch("/api/label", { method: "POST", body: form, signal });
   const result = await response.json();
-  if (response.status !== 202) return result;
+  if (response.status !== 202) return onResult(result);
   const url = "/api/label/" + result.job;
   try {
     // 上一次查询返回后再查，始终只有一个查询在途。
     while (!signal.aborted) {
-      await new Promise(done => setTimeout(done, 200));
+      await new Promise(done => setTimeout(done, 100));
       if (signal.aborted) break;
       const status = await fetch(url, { signal, cache: "no-store" });
-      if (status.status !== 202) return await status.json();
+      const data = await status.json();
+      if (status.status !== 202) return onResult(data);
+      if (data.partial) onResult(data.partial);
     }
   } finally {
     if (signal.aborted) fetch(url, { method: "DELETE" }).catch(() => {});

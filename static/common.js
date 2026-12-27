@@ -4,6 +4,14 @@ const $ = (id) => document.getElementById(id);
 const format = (number) => Math.round(number).toLocaleString("zh-CN");
 let messageTimer = null;
 
+// 导航换行后高度会变。用键盘切换焦点时，给顶部留出位置，避免挡住按钮。
+const nav = document.querySelector("main > nav");
+if (nav && typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => {
+    document.documentElement.style.scrollPaddingTop = (nav.offsetHeight + 4) + "px";
+  }).observe(nav);
+}
+
 // ---------- 和程序通信 ----------
 
 async function post(url, data = {}) {

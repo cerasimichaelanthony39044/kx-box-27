@@ -300,10 +300,18 @@ def api_label_prepare():
     return jsonify({"ocr": label_reader.start_worker(), "vision": vision_reader.prepare()})
 
 
-# 换图时，上一张可能还在等视觉模型。允许下一张先开始，文字识别仍由同一个进程串行处理。
+# 两种识别分开排队。上一张照片的模型还在跑时，新照片也能先做文字识别。
 label_pool = ThreadPoolExecutor(max_workers=2)
+vision_pool = ThreadPoolExecutor(max_workers=1)
 label_lock = threading.Lock()
 label_jobs = {}     # 只放在内存里，按随机编号领取一次，关掉网页时未领取的结果也有上限
+
+
+def cancel_label(job):
+    """在 label_lock 内调用。还没开始的直接跳过，正在运行的结果不再接收。"""
+    _, text, vision = label_jobs.pop(job)
+    text.cancel()
+    vision.cancel()
 
 
 @app.post("/api/label")
@@ -319,14 +327,14 @@ def api_label():
     with label_lock:
         # 网页被关掉时不会再取结果，清掉过期任务，避免堆积。
         now = time.monotonic()
-        for key, (created, future) in list(label_jobs.items()):
+        for key, (created, _, _) in list(label_jobs.items()):
             if now - created > 180:
-                future.cancel()
-                del label_jobs[key]
+                cancel_label(key)
         if len(label_jobs) >= 8:
-            oldest = next(iter(label_jobs))
-            label_jobs.pop(oldest)[1].cancel()
-        label_jobs[job] = (now, label_pool.submit(label_reader.read_label, content))
+            cancel_label(next(iter(label_jobs)))
+        text = label_pool.submit(label_reader.read_text, content)
+        vision = vision_pool.submit(vision_reader.look, content)
+        label_jobs[job] = (now, text, vision)
     return jsonify(job=job), 202
 
 
@@ -337,19 +345,36 @@ def api_label_result(job):
         task = label_jobs.get(job)
         if task is None:
             return jsonify(label_reader.failed("识别已结束，请重新选照片")), 410
-        _, future = task
+        _, text, vision = task
         if request.method == "DELETE":
-            del label_jobs[job]
-            future.cancel()
+            cancel_label(job)
             return "", 204
-        if not future.done():
+        text_ready, vision_ready = text.done(), vision.done()
+        if not text_ready and not vision_ready:
             return jsonify(job=job), 202
-        del label_jobs[job]
+        finished = text_ready and vision_ready
+        if finished:
+            del label_jobs[job]
+
+    # 先把已读到的结果交给网页暂存。另一种也完成后，按原来的规则核对。
+    words = label_reader.failed("还没有读到钠含量，请重拍或手动输入")
+    if text_ready:
+        try:
+            words = text.result()
+        except Exception:
+            app.logger.exception("标签文字识别失败")
     try:
-        return jsonify(future.result())
+        result = label_reader.combine(words, vision.result() if vision_ready else None)
     except Exception:
-        app.logger.exception("标签识别失败")
-        return jsonify(label_reader.failed("识别没有成功，请重拍或手动输入"))
+        app.logger.exception("标签视觉识别失败")
+        result = label_reader.combine(words, None)
+    if finished:
+        return jsonify(result)
+    if result["sodium_mg"] is not None:
+        if not text_ready:
+            result["warning"] = "只收到了视觉模型的结果，请对照标签核对数字和单位"
+        return jsonify(job=job, partial=result), 202
+    return jsonify(job=job), 202
 
 
 # ---------- 用手机拍标签，见 phone.py ----------

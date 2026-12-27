@@ -67,6 +67,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 /* ---------- 顶部导航：像搪瓷碗的蓝边 ---------- */
 nav {
+  position: sticky;
+  top: 0;
+  z-index: 2; /* 让导航保持在小结表头上方 */
+  container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 0.3rem;
@@ -81,6 +85,12 @@ nav strong { margin: 0 1rem 0 0.2rem; font-size: 1.2rem; }
 nav a { padding: 0.2rem 0.9rem; border-radius: 2rem; color: inherit; text-decoration: none; }
 nav a:hover { background: var(--blue-light); }
 nav a[aria-current] { background: var(--blue); color: #fff; font-weight: bold; }
+
+/* 模拟控制台也要占宽度，按导航栏实际剩下的空间调整间距 */
+@container (max-width: 66rem) {
+  nav strong { margin-right: 0.25rem; }
+  nav a { padding-inline: 0.5rem; }
+}
 
 /* ---------- 菜名和按钮 ---------- */
 header { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
@@ -210,6 +220,9 @@ footer { margin-top: auto; text-align: center; font-size: 1.1rem; }
 
 /* ---------- 菜品记录、标准菜谱、统计、调料登记 ---------- */
 .panel { padding: 1rem 1.3rem; background: var(--surface); border-radius: 1rem; }
+/* 窄屏上左右滑动记录表时，顶部菜单留在原位 */
+.page-records .panel { overflow-x: auto; }
+.page-records table { min-width: 48rem; }
 .empty { color: var(--text-2); }
 .empty-box { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; padding: 3rem 1rem; text-align: center; font-size: 1.1rem; }
 .empty-box .pictures img { height: 5rem; margin: 0 0.5rem; }
