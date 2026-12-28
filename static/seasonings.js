@@ -24,7 +24,7 @@ function useSoyDemo() {
 
 function updatePhotoTitle() {
   const demo = useSoyDemo();
-  $("photoTitle").textContent = demo ? "1. 生抽标签（预设数据）" : "1. 拍下营养成分表";
+  $("photoTitle").textContent = "1. 拍下营养成分表";
   if (!prepared && !demo) {
     prepared = true;
     fetch("/api/label/prepare", { method: "POST" }).catch(() => { prepared = false; });

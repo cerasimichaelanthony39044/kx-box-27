@@ -130,7 +130,11 @@ test("进入和后退都选中生抽，右侧全空，主动点调料可查看�
   window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
   assert.equal(el.tabs.children[2]["aria-pressed"], true);
   assertBlankForm(el);
-  assert.match(el.photoTitle.textContent, /预设/);
+  assert.equal(el.photoTitle.textContent, "1. 拍下营养成分表");
+  for (const tab of el.tabs.children) {
+    tab.onclick();
+    assert.equal(el.photoTitle.textContent, "1. 拍下营养成分表");
+  }
   assert.equal(el.photoMode, undefined);
   assert.doesNotMatch(readFileSync(join(__dirname, "../templates/seasonings.html"), "utf8"), /photoMode|读取照片/);
 });
